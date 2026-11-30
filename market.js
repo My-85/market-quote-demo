@@ -103,6 +103,7 @@ function restoreRecentQuotes() {
       seen.add(item.symbol);
       recentQuotes.push({
         symbol: item.symbol,
+        isIndex: item.isIndex === true,
         name: item.name.trim(),
         last_price: price,
         change_pct: pct
@@ -174,6 +175,7 @@ function updateQuoteOverview(q, visit) {
   const previous = index >= 0 ? recentQuotes[index] : null;
   const entry = {
     symbol: q.symbol,
+    isIndex: q.isIndex,
     name: typeof q.name === 'string' && q.name.trim()
       ? q.name.trim()
       : previous ? previous.name : q.symbol.slice(2),
@@ -204,7 +206,7 @@ function renderRecent() {
   const table = body.closest('table');
   const headings = table ? table.querySelectorAll('thead tr:last-child th') : [];
   if (headings.length >= 3) {
-    headings[headings.length - 2].textContent = '上次报价（元）';
+    headings[headings.length - 2].textContent = '上次报价';
     headings[headings.length - 1].textContent = '上次涨跌幅';
   }
 
@@ -216,14 +218,14 @@ function renderRecent() {
     const priceCell = document.createElement('td');
     const pctCell = document.createElement('td');
     const button = document.createElement('button');
-    const code = item.symbol.slice(2);
+    const code = item.symbol.toUpperCase();
 
     button.type = 'button';
     button.textContent = item.name + ' (' + code + ')';
-    button.addEventListener('click', () => subscribe(code));
+    button.addEventListener('click', () => subscribe(item.symbol));
     nameCell.appendChild(button);
 
-    priceCell.textContent = quoteFixed(item.last_price) ?? '—';
+    priceCell.textContent = item.last_price === null ? '—' : quoteFixed(item.last_price) + (item.isIndex ? ' 点' : ' 元');
     priceCell.title = '上次报价：最近一次收到的价格';
     pctCell.textContent = quoteSigned(item.change_pct, true) ?? '—';
     pctCell.title = '上次涨跌幅：最近一次收到的值';
@@ -256,9 +258,9 @@ function paintMinutes(){
  const q=minuteQuote,day=q?.source_time?.slice(0,10)||'';
  text('minute-title',(q?q.name+' '+q.symbol.slice(2):selected)+' · 当日分时');
  const points=Array.from(minutePoints,([minute,price])=>({minute,price})).sort((a,b)=>a.minute.localeCompare(b.minute));
- const show=p=>text('minute-values',day+'　'+p.minute+'　成交价 '+number(p.price,2)+' 元');
+ const show=p=>text('minute-values',day+'　'+p.minute+(q?.isIndex?'　指数 ':'　成交价 ')+number(p.price,2)+(q?.isIndex?' 点':' 元'));
  if(points.length)show(points.at(-1));else text('minute-values',day?day+'　等待有效成交价':'等待该股行情');
- window.drawIntraday($('minute-chart'),points,show);
+ window.drawIntraday($('minute-chart'),points,show,q?.isIndex?'点':'元');
  text('minute-note',[minuteWarning,'按行情源交易日显示 · 同一分钟更新最后价格 · 午间休市断开'].filter(Boolean).join('　'));
 }
 function addTick(q){
@@ -299,7 +301,7 @@ function renderChart(){
    svg.querySelector('g[data-active]')?.removeAttribute('data-active');
    svg.querySelector('g[data-date="'+bar.date+'"]')?.setAttribute('data-active','');
  };
- window.drawDailyCandles(svg,visible,select);
+ window.drawDailyCandles(svg,visible,select,chart.unit||'元');
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
  else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待该股行情');
  const dayNote=chart.intraday?(chart.current?'当日 K 线随最新报价更新':'当日开高低收暂缺，显示已有历史'):'';
@@ -316,7 +318,7 @@ function updateChart(q){
  const key=q.symbol+'/'+day+'/'+intraday;
  text('chart-title',q.name+' '+q.symbol.slice(2)+' · 日 K 线');
  const changed=JSON.stringify(chart.current)!==JSON.stringify(q.daily??null);
- chart.current=q.daily??null;chart.intraday=intraday;
+ chart.current=q.daily??null;chart.intraday=intraday;chart.unit=q.isIndex?'点':'元';
  if(key===chart.key){if(changed)renderChart();return}
  chart.controller?.abort();clearTimeout(chart.retry);
  Object.assign(chart,{key,history:[],chosen:null,warning:'',loading:true});
@@ -344,11 +346,14 @@ function marketSymbol(code) {
   return 'sz'+code;
 }
 function resolveInput(value) {
-  const parts=/^(?:(sh|sz|bj)[. :_-]?)?([034689][0-9]{5})$/i.exec(value.trim());
-  if (!parts || (parts[1] && parts[1].toLowerCase() !== marketSymbol(parts[2]).slice(0,2))) {
-    throw Error('请输入沪深北 A 股的六位代码，例如 600519、300750 或 BJ920001。');
+  const match = /^(?:(sh|sz|bj)[. :_-]?)?(\d{6})(?:\.?(sh|sz|bj))?$/i.exec(value.trim());
+  if (!match || (match[1] && match[3])) {
+    throw Error('请输入六位代码，可在一端注明市场，例如 SH000905 或 000905.SH。');
   }
-  return parts[2];
+  const [, prefix, digits, suffix] = match;
+  if (prefix || suffix) return (prefix || suffix).toLowerCase() + digits;
+  if (!/^[034689]/.test(digits)) throw Error('请注明证券所属市场。');
+  return marketSymbol(digits);
 }
 const levels = ['一','二','三','四','五'];
 for (const side of ['asks', 'bids']) {
@@ -362,6 +367,11 @@ for (const side of ['asks', 'bids']) {
   }
 }
 function draw(q,kind){
+const isIndex = q.isIndex === true;
+document.querySelector('main').classList.toggle('index-quote',isIndex);
+text('latest-label',isIndex?'最新点位（点）':'最新价（元）');
+text('change-label',isIndex?'涨跌点数（点）':'涨跌额（元）');
+text('minute-unit',isIndex?'指数 · 点':'成交价 · 元');
 text('stock-name',q.name);text('stock-code',q.symbol);text('quote-kind',kind);text('last-price',number(q.last_price,2));
 text('source-time',time(q.source_time));text('received-time',typeof q.received_ms==='number'?time(q.received_ms):'—');text('qty-unit','数量单位：'+(present(q.qty_unit)?q.qty_unit:'—'));
 renderBook(q);
@@ -437,7 +447,7 @@ $('history-button').onclick=async()=>{
   try{
     const db=await database();
     const rows=await new Promise((resolve,reject)=>{
-      const request=db.transaction('quotes').objectStore('quotes').get(marketSymbol(selected));
+      const request=db.transaction('quotes').objectStore('quotes').get(selected);
       request.onsuccess=()=>resolve(request.result?.rows||[]); request.onerror=()=>reject(request.error);
     });
     if(gen!==generation)return;
@@ -460,14 +470,14 @@ async function poll(gen) {
   const start=performance.now();
   let retry=true;
   try {
-    const q=await getQuote(marketSymbol(selected),controller.signal);
+    const q=await getQuote(selected,controller.signal);
     if(gen!==generation || controller.signal.aborted)return;
     const arrived=performance.now();
     recordTime('parse',arrived-start);
     const fingerprint=JSON.stringify([q.source_time,q.last_price,q.bids,q.asks,q.stats]);
     if(q.source_time>=lastStamp && fingerprint!==lastContent){
       lastStamp=q.source_time;lastContent=fingerprint;
-      draw(q,'最新报价');updateQuoteOverview(q,firstVisit);firstVisit=false;
+      draw(q,q.isIndex?'指数行情':'最新报价');updateQuoteOverview(q,firstVisit);firstVisit=false;
       updateChart(q);updateMinutes(q);
       counters.accepted++;
       void saveQuote(q);
@@ -493,7 +503,7 @@ async function poll(gen) {
 }
 function subscribe(code) {
   cancelPoll();generation++;selected=code;firstVisit=true;lastStamp='';lastContent='';
-  $('symbol').value=code;
+  $('symbol').value=code.toUpperCase();
   resetMinutes();resetChart(code);
   draw({symbol:code,name:'正在查询'},'等待报价');updateQuoteOverview(null,false);
   $('history').replaceChildren();text('history-note','点击「查询历史」查看已保存的报价。');
@@ -509,5 +519,5 @@ document.addEventListener('visibilitychange',()=>{cancelPoll();if(!document.hidd
 window.addEventListener('pagehide',cancelPoll);
 window.addEventListener('pageshow',ev=>{if(ev.persisted && !document.hidden){cancelPoll();void poll(generation)}});
 chooseChart(true);updateCounters();
-subscribe(recentQuotes[0]?.symbol.slice(2)||'000001');
+subscribe(recentQuotes[0]?.symbol||'sz000001');
 })();

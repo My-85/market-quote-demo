@@ -1,4 +1,4 @@
-window.drawDailyCandles = function (svg, bars, selectDay) {
+window.drawDailyCandles = function (svg, bars, selectDay, unit = "元") {
   const NS = "http://www.w3.org/2000/svg";
   svg.replaceChildren();
 
@@ -21,7 +21,7 @@ window.drawDailyCandles = function (svg, bars, selectDay) {
   svg.setAttribute("height", height);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "日K线图，价格单位为元");
+  svg.setAttribute("aria-label", "日K线图，单位"+unit);
 
   const left = 72, right = 12, top = 18, bottom = 38;
   const plotWidth = Math.max(1, width - left - right);
@@ -67,7 +67,7 @@ window.drawDailyCandles = function (svg, bars, selectDay) {
       x1: left, x2: left + plotWidth, y1: py, y2: py,
       stroke: "#dce4eb", "stroke-width": 1
     });
-    label(left - 8, py + 4, `${price.toFixed(decimals)}元`, "end");
+    label(left - 8, py + 4, `${price.toFixed(decimals)}${unit}`, "end");
   }
 
   data.forEach((d, index) => {
@@ -79,7 +79,7 @@ window.drawDailyCandles = function (svg, bars, selectDay) {
     const group = add("g", {
       "data-date": d.bar.date,
       tabindex: 0,
-      "aria-label": `${d.bar.date}，开盘${d.open}元，最高${d.high}元，最低${d.low}元，收盘${d.close}元`,
+      "aria-label": `${d.bar.date}，开盘${d.open}${unit}，最高${d.high}${unit}，最低${d.low}${unit}，收盘${d.close}${unit}`,
       style: "cursor:pointer"
     });
 

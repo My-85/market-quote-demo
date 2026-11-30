@@ -1,5 +1,5 @@
-window.drawIntraday = function (svg, points, select) {
-  "use strict";
+"use strict";
+window.drawIntraday = function (svg, points, select, unit = "元") {
 
   if (!svg || svg.namespaceURI !== "http://www.w3.org/2000/svg") {
     throw new TypeError("svg 必须是原生 SVG 元素");
@@ -62,7 +62,7 @@ window.drawIntraday = function (svg, points, select) {
     6,
     Math.max(2, 1 - Math.floor(Math.log10((high - low) / 4)))
   );
-  const formatPrice = value => value.toFixed(decimals) + "元";
+  const formatPrice = value => value.toFixed(decimals) + unit;
   const height = 240;
   const top = 30;
   const bottom = 207;
@@ -89,7 +89,7 @@ window.drawIntraday = function (svg, points, select) {
   svg.style.userSelect = "none";
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "A股分时价格图，午休压缩，价格单位元");
+  svg.setAttribute("aria-label", "当日分时，单位"+unit);
 
   function node(tag, attributes, text) {
     const element = doc.createElementNS(NS, tag);

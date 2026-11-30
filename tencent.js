@@ -228,6 +228,7 @@ async function getQuote(symbol, signal) {
     return {
         symbol,
         name: fields[1] || "",
+        isIndex: fields[61] === "ZS",
         source_time,
         last_price,
         received_ms,
