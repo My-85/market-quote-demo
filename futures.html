@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>期货行情中心 · 实时行情</title>
+
+<style>
+:root{
+  --bg:#fff;--panel:#fff;--line:#dce6ef;--soft:#f5f8fc;
+  --text:#26384b;--muted:#66798d;--navy:#173d68;--cyan:#245b91;
+  --amber:#946019;
+  --up:#c73543;--down:#18714d;--flat:#687686
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg);color-scheme:light}
+body{margin:0;min-width:0;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:1440px;margin:auto;padding:16px 22px}
+header,.row,.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+header{margin-bottom:12px}
+h1,h2,p{margin:0}
+h1{color:var(--navy);font-size:22px;line-height:1.35;font-weight:700;letter-spacing:.4px}
+h2{color:var(--navy);font-size:14px;font-weight:650}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.detail{overflow-wrap:anywhere}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:var(--soft);color:var(--muted);font-size:11px;line-height:1.5}
+.badge.live{color:#17644b;background:#eef8f3;border-color:#c7e4d6}
+.badge.replay{color:#855617;background:#fff8e9;border-color:#ead9b8}
+.panel{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px 14px;margin-top:12px}
+.section-head{margin-bottom:8px}
+form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+label{color:var(--text);font-weight:500}
+input,button{font:inherit;border-radius:4px;min-height:34px}
+input{width:260px;max-width:100%;min-width:0;border:1px solid #b9cadb;background:#fff;padding:6px 10px;color:var(--text)}
+input::placeholder{color:#8190a0;font-size:12px}
+button{border:1px solid #c4d3e2;background:#f2f6fb;color:var(--navy);padding:6px 12px;cursor:pointer;white-space:nowrap}
+button.primary{border-color:var(--navy);background:var(--navy);color:#fff;font-weight:600}
+button:hover:not(:disabled){background:#e6eef8}
+button.primary:hover:not(:disabled){background:#24517e}
+button:disabled{opacity:.5;cursor:default}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.subscription{padding-top:10px;padding-bottom:9px}
+.search-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.search-row form{flex:1 1 440px}
+.examples{display:flex;gap:6px}
+.input-help{margin-top:5px;font-size:11px}
+.recent{max-width:540px;margin-top:8px}
+.recent .section-head{margin-bottom:3px}
+.recent h2{font-size:12px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{background:var(--soft);color:var(--muted);font-size:11px;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+.recent th,.recent td{padding:3px 8px;line-height:1.4;font-size:12px}
+.recent th:first-child{width:44%}
+#recent-body tr:nth-child(n+4){display:none}
+.notice{color:var(--muted);font-size:12px;margin-top:6px;overflow-wrap:anywhere}
+.notice:empty{display:none}
+.notice.error{color:#a32e38}
+.quote-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.security{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.stock{font-size:19px;font-weight:700;color:var(--navy);overflow-wrap:anywhere}
+#stock-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.quote-price{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;min-width:0}
+.price{font:700 32px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--flat);font-variant-numeric:tabular-nums}
+.change{font:600 14px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}
+.up{color:var(--up)}
+.down{color:var(--down)}
+.flat{color:var(--flat)}
+.source{font-size:11px;color:var(--muted)}
+.source span{font-variant-numeric:tabular-nums}
+.quote-metrics{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin-top:11px;border-top:1px solid var(--line)}
+.quote-metric{min-width:0;padding:7px 10px 5px 0}
+.quote-metric span{display:block;font-size:11px;color:var(--muted)}
+.quote-metric strong{display:block;min-height:21px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,69fr) minmax(0,31fr);gap:12px;align-items:stretch}
+.grid>.panel{min-width:0}
+.chart-panel{padding:10px 12px}
+.chart-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.chart-tools button{min-height:29px;padding:4px 12px;font-size:12px}
+.chart-tools button[aria-pressed=true]{color:#fff;background:var(--navy);border-color:var(--navy)}
+.chart-view{min-width:0}
+.chart-view .section-head{margin-bottom:4px}
+.chart-values{min-height:20px;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart-view svg{display:block;width:100%;max-width:100%;height:240px;overflow:hidden}
+.chart-view svg text{fill:var(--muted)}
+#daily-chart g[data-active] rect:last-child{fill:rgba(36,91,145,.09)}
+#daily-chart g:focus-visible{outline:1px solid var(--cyan)}
+.chart-note{font-size:11px;margin-top:3px;overflow-wrap:anywhere}
+.chart-note:empty{display:none}
+.book-panel{padding:10px 12px}
+.book-panel .section-head{min-height:29px;margin-bottom:8px}
+.book th:first-child{width:24%}
+.book th:nth-child(2){width:36%}
+.book th:nth-child(3){width:40%}
+.book th{height:28px;background:#fff}
+.book tbody{background:#fff}
+.book td{height:27px;padding:4px 8px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600}
+.book tbody tr:nth-child(5) td{border-bottom:2px solid #c8d7e6}
+.buy{color:var(--up)}
+.sell{color:var(--down)}
+.book-note{margin-top:6px;font-size:11px}
+.collection .section-head{flex-wrap:wrap}
+.status-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status-meta{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.status-meta>div{min-width:0;overflow-wrap:anywhere}
+.collection-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;margin-top:10px;align-items:start}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{min-width:0;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:7px 9px}
+.stat span{display:block;font-size:11px;color:var(--muted)}
+.stat strong{display:block;font:600 22px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.latency h2{margin-bottom:5px;font-size:12px}
+.latency th,.latency td{padding:4px 7px;font-size:11px}
+.latency th:first-child{width:31%}
+.status-description{font-size:11px;color:var(--muted);margin-top:8px}
+#last-error,#status-note{margin-top:5px}
+.scroll{min-width:0;max-width:100%;overflow-x:auto}
+.history th,.history td{font-size:11px;padding:6px 8px;overflow-wrap:anywhere}
+.history th:nth-child(1){width:21%}
+.history th:nth-child(2){width:24%}
+.history th:nth-child(3){width:13%}
+.history th:nth-child(4){width:12%}
+.history th:nth-child(5){width:30%}
+#history-note{margin-top:6px}
+.file-guide{display:none;width:calc(100% - 28px);max-width:740px;margin:8vh auto;padding:22px}
+.from-file main{display:none}
+.from-file .file-guide{display:block}
+.file-guide p{margin-top:10px}
+.file-guide a{display:inline-block;color:var(--cyan);margin-right:16px}
+.file-guide code{overflow-wrap:anywhere;font-size:12px}
+@media(max-width:1100px){
+  main{padding:14px 16px}
+  .quote-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .quote-metric{padding-top:5px;padding-bottom:4px}
+  .collection-grid{gap:12px}
+}
+@media(max-width:760px){
+  main{padding:12px}
+  header{align-items:flex-start;gap:8px}
+  h1{font-size:19px}
+  .badges{justify-content:flex-end}
+  .panel{padding:10px;margin-top:10px}
+  .search-row{gap:6px}
+  .search-row form{flex-basis:100%}
+  form label{width:100%;font-size:12px}
+  input{width:auto;flex:1 1 160px}
+  .recent{max-width:none}
+  .grid{grid-template-columns:minmax(0,1fr);gap:0}
+  .quote-header{gap:8px}
+  .quote-price{width:100%;gap:10px}
+  .price{font-size:29px}
+  .source{width:100%}
+  .quote-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .quote-metric strong{font-size:12px}
+  .chart-view svg{height:220px}
+  .collection-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .status-meta{gap:4px 12px}
+  .stat{padding:6px}
+  .stat strong{font-size:20px}
+  .history th,.history td{padding:5px 3px;font-size:10px}
+  .history-section .section-head{align-items:flex-start}
+}
+@media(max-width:380px){
+  main{padding:8px}
+  h1{font-size:17px}
+  .badge{font-size:10px;padding:3px 5px}
+  .quote-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quote-price{gap:8px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chart-view .section-head{flex-wrap:wrap;gap:3px}
+}
+
+.overview-row{display:grid;grid-template-columns:minmax(300px,0.85fr) minmax(0,2.3fr);gap:12px}
+.overview-row>.panel{margin-top:0}
+.search-row form{gap:6px}.search-row input{width:145px;flex:1 1 120px}
+.search-row label{width:100%;font-size:12px}.search-row .primary{padding-inline:10px}
+.recent td button{border:0;padding:2px 0;background:transparent;min-height:24px;white-space:normal;text-align:left;font-weight:550}
+.recent td button:hover{color:#085797;text-decoration:underline}
+.ticker-field{display:grid;gap:2px}.ticker-field small{font:11px/1.4 system-ui,sans-serif;color:var(--muted)}
+.quote-header{align-items:flex-start}.quote-price{align-items:end;gap:16px}.quote-price .source{align-self:end}
+@media (max-width:1100px){.overview-row{grid-template-columns:minmax(240px,.75fr) minmax(0,1.7fr)}}
+@media (max-width:760px){.overview-row{grid-template-columns:minmax(0,1fr);gap:10px}.quote-price{gap:12px}.recent{max-width:450px}}
+.index-quote .book-panel,.index-quote .stock-only{display:none}
+.index-quote .grid{grid-template-columns:minmax(0,1fr)}
+nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoration:none;color:#245b91;border-bottom:2px solid transparent}nav a[aria-current]{font-weight:700;border-color:#245b91}
+.tools{display:grid;grid-template-columns:minmax(250px,.85fr) minmax(0,2fr);gap:12px}.tools h3{margin:0;color:var(--navy)}.tools p{margin:5px 0}.tools pre{white-space:pre-wrap}.tools form{margin:10px 0}.tools input{min-width:140px;flex:1}.tools [data-alert]:not(:empty){padding:8px;border-left:3px solid #a95102;background:#fff3db}.rsi-value{display:block;font-size:26px;font-variant-numeric:tabular-nums}.futures .stock-only,.futures .equity-only,.futures .book-panel{display:none}.futures .grid{grid-template-columns:1fr}body:not(.futures) .future-only{display:none}
+@media(max-width:760px){.tools{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}nav{gap:2px}}
+</style>
+</head>
+<body class="futures">
+
+<main>
+<header>
+<h1>期货行情中心</h1>
+<nav aria-label="市场"><a href="./index.html">股票</a><a aria-current="page" href="./futures.html">期货</a></nav>
+<div class="badges">
+<span id="mode" class="badge live">分钟行情</span>
+<span id="connection" class="badge" role="status">正在查询</span>
+</div>
+</header>
+
+<div class="overview-row">
+<section class="panel subscription" aria-label="证券订阅与最近访问">
+<div class="search-row">
+<form id="subscribe" novalidate>
+<label for="symbol">期货合约</label>
+<input id="symbol" autocomplete="off" spellcheck="false" maxlength="20" placeholder="如 IF2612、IC2612" aria-describedby="input-help notice">
+
+<button class="primary" type="submit">查看行情</button>
+</form>
+
+</div>
+<p id="input-help" class="muted input-help">中金所 IF、IH、IC、IM 股指期货。输入品种和交割年月，例如 IF2612。</p>
+<div class="recent">
+<div class="section-head"><h2>最近访问合约</h2></div>
+<table aria-label="最近访问合约，最多显示三条">
+<thead><tr><th scope="col">名称</th><th scope="col">上次报价</th><th scope="col">涨跌幅</th></tr></thead>
+<tbody id="recent-body"></tbody>
+</table>
+</div>
+<div id="notice" class="notice" role="status" aria-live="polite">选择证券开始订阅。</div>
+</section>
+
+<section class="panel quote-summary" aria-label="证券行情摘要">
+<div class="quote-header">
+<div class="security">
+<span id="stock-name" class="stock">等待行情</span>
+<span id="stock-code" class="muted">—</span>
+<span id="quote-kind" class="badge">无数据</span>
+</div>
+<div class="quote-price">
+<div class="ticker-field"><small id="latest-label">最新价（元）</small><span id="last-price" class="price">—</span>
+</div><div class="ticker-field"><small id="change-label">涨跌额（元）</small><span id="q-change" class="change flat" aria-label="涨跌额">—</span>
+</div><div class="ticker-field"><small>较昨收涨跌幅</small><span id="q-pct" class="change flat" aria-label="涨跌幅">—</span>
+</div><div class="source">行情时间（北京） <span id="source-time">—</span></div>
+</div>
+</div>
+<div class="quote-metrics">
+<div class="quote-metric stock-only"><span>涨停</span><strong id="q-upper">—</strong></div>
+<div class="quote-metric stock-only"><span>跌停</span><strong id="q-lower">—</strong></div>
+<div class="quote-metric"><span>今开</span><strong id="q-open">—</strong></div>
+<div class="quote-metric"><span>最高</span><strong id="q-high">—</strong></div>
+<div class="quote-metric"><span>最低</span><strong id="q-low">—</strong></div>
+<div class="quote-metric"><span>昨收</span><strong id="q-prev">—</strong></div>
+<div class="quote-metric future-only"><span>持仓量（手）</span><strong id="q-interest">—</strong></div>
+<div class="quote-metric future-only"><span>该分钟成交量（手）</span><strong id="q-minute-volume">—</strong></div>
+<div class="quote-metric future-only"><span>合约乘数（元/点）</span><strong id="q-multiplier">—</strong></div>
+<div class="quote-metric"><span>成交量</span><strong id="q-volume">—</strong></div>
+<div class="quote-metric equity-only"><span>成交额</span><strong id="q-turnover-value">—</strong></div>
+<div class="quote-metric equity-only"><span>振幅</span><strong id="q-amplitude">—</strong></div>
+<div class="quote-metric equity-only"><span>换手率</span><strong id="q-turnover-rate">—</strong></div>
+<div class="quote-metric stock-only"><span>总市值</span><strong id="q-market-cap">—</strong></div>
+<div class="quote-metric stock-only"><span>流通市值</span><strong id="q-float-cap">—</strong></div>
+<div class="quote-metric stock-only"><span>总股本</span><strong id="q-shares">—</strong></div>
+<div class="quote-metric stock-only"><span>流通股本</span><strong id="q-float-shares">—</strong></div>
+<div class="quote-metric stock-only"><span>市净率</span><strong id="q-pb">—</strong></div>
+<div class="quote-metric stock-only"><span>市盈率（TTM）</span><strong id="q-pe">—</strong></div>
+</div>
+</section>
+
+</div>
+<div class="grid">
+<section class="panel chart-panel" aria-label="股票价格走势">
+<div class="chart-tools" role="group" aria-label="走势图切换">
+<button id="show-minute" type="button" aria-pressed="true" aria-controls="minute-view">当日分时</button>
+<button id="show-daily" type="button" aria-pressed="false" aria-controls="daily-view">日 K 线</button>
+</div>
+<div id="minute-view" class="chart-view">
+<div class="section-head"><h2 id="minute-title">当日分时</h2><span id="minute-unit" class="muted small">成交价 · 元</span></div>
+<p id="minute-values" class="chart-values">等待行情</p>
+<svg id="minute-chart" width="100%" height="240" role="img" aria-label="当日分时，价格单位为元"></svg>
+<p id="minute-note" class="chart-note muted"></p>
+</div>
+<div id="daily-view" class="chart-view" hidden>
+<div class="section-head"><h2 id="chart-title">日 K 线</h2><span class="muted small">合约日线 · 最多 60 个交易日</span></div>
+<p id="chart-values" class="chart-values">等待行情</p>
+<svg id="daily-chart" width="100%" height="240" role="img" aria-label="日 K 线，价格单位为元"></svg>
+<p id="chart-note" class="chart-note muted"></p>
+</div>
+</section>
+
+<section class="panel book-panel" aria-label="五档盘口">
+<div class="section-head">
+<h2>五档盘口</h2>
+<span id="qty-unit" class="muted small">数量单位：—</span>
+</div>
+<table class="book" aria-label="卖五至卖一、买一至买五的价格和数量">
+<thead><tr><th scope="col">档位</th><th scope="col">价格（元）</th><th scope="col">数量（手）</th></tr></thead>
+<tbody id="book"></tbody>
+</table>
+<p id="book-note" class="book-note muted" role="status">等待盘口快照。</p>
+</section>
+</div>
+
+<div class="tools">
+<section class="panel" id="rsi-panel"><h2>4 小时 RSI 警报</h2><strong class="rsi-value" data-rsi>—</strong><p data-zone></p><p data-alert role="alert"></p><p data-cross class="small"></p><p data-saved-alerts class="small"></p><p class="muted small">Wilder RSI（14）。日盘两段合计 4 小时，按北京时间 15:00 收盘确认。从区间外进入 70 及以上或 30 及以下时提醒一次。公开页在打开期间提醒，本机服务运行期间会记录已订阅品种的警报。</p></section>
+<section class="panel" id="assistant"></section></div>
+<section class="panel collection" aria-label="采集与持久化状态">
+<div class="section-head">
+<h2>本页采集与保存</h2>
+<div class="status-actions">
+<span id="freshness" class="badge">状态待查询</span>
+
+</div>
+</div>
+<div class="status-meta">
+<div id="status-mode">浏览器读取新浪财经中金所合约行情</div>
+<div>接收时间 <span id="received-time">—</span></div>
+</div>
+<div class="collection-grid">
+<div class="stats">
+<div class="stat"><span>已接收</span><strong id="accepted">—</strong></div>
+<div class="stat"><span>已保存</span><strong id="persisted">—</strong></div>
+<div class="stat"><span>待处理</span><strong id="pending">—</strong></div>
+<div class="stat"><span>错误数</span><strong id="errors">—</strong></div>
+</div>
+<div class="latency">
+<h2>行情处理耗时 <span class="muted small">单位：毫秒</span></h2>
+<table aria-label="服务端耗时统计，单位毫秒">
+<thead><tr><th scope="col">统计环节</th><th scope="col">样本数</th><th scope="col">中位数</th><th scope="col" title="约 95% 的样本耗时在这个数值以内">第 95 百分位</th></tr></thead>
+<tbody>
+<tr><td>请求行情</td><td id="parse-n">—</td><td id="parse-p50">—</td><td id="parse-p95">—</td></tr>
+<tr><td>浏览器保存</td><td id="store-n">—</td><td id="store-p50">—</td><td id="store-p95">—</td></tr>
+<tr><td>接收到显示</td><td id="e2e-n">—</td><td id="e2e-p50">—</td><td id="e2e-p95">—</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<p class="status-description">本页统计最近 256 次耗时。历史报价保存在当前浏览器，每只股票最多 8 条。</p>
+<p id="last-error" class="small detail muted">最近错误：—</p>
+<p id="status-note" class="small muted" role="status">页面打开时每 30 秒查询一次。</p>
+</section>
+
+<section class="panel history-section" aria-label="历史行情查询">
+<div class="section-head">
+<div><h2>历史行情</h2><p class="muted small">查看此合约最近保存的 8 条报价。</p></div>
+<button id="history-button" type="button" disabled>查询历史</button>
+</div>
+<div class="scroll">
+<table class="history" aria-label="最近历史行情">
+<thead><tr><th scope="col">源时间</th><th scope="col">接收时间（北京）</th><th scope="col">最新价</th><th scope="col">模式</th><th scope="col">行情来源</th></tr></thead>
+<tbody id="history"></tbody>
+</table>
+</div>
+<p id="history-note" class="muted small" role="status">尚未查询。</p>
+</section>
+</main>
+<script src="tencent.js?v=unified-markets-1"></script>
+<script src="candles.js?v=unified-markets-1"></script>
+<script src="intraday.js?v=unified-markets-1"></script>
+<script src="cffex.js?v=unified-markets-1"></script>
+<script src="quote-hub.js?v=unified-markets-1"></script>
+<script src="signals.js?v=unified-markets-1"></script>
+<script src="quote-assistant.js?v=unified-markets-1"></script>
+<script src="market-tools.js?v=unified-markets-1"></script>
+<script src="market.js?v=unified-markets-1"></script>
+</body>
+</html>

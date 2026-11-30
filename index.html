@@ -187,6 +187,9 @@ tbody tr:last-child td{border-bottom:0}
 @media (max-width:760px){.overview-row{grid-template-columns:minmax(0,1fr);gap:10px}.quote-price{gap:12px}.recent{max-width:450px}}
 .index-quote .book-panel,.index-quote .stock-only{display:none}
 .index-quote .grid{grid-template-columns:minmax(0,1fr)}
+nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoration:none;color:#245b91;border-bottom:2px solid transparent}nav a[aria-current]{font-weight:700;border-color:#245b91}
+.tools{display:grid;grid-template-columns:minmax(250px,.85fr) minmax(0,2fr);gap:12px}.tools h3{margin:0;color:var(--navy)}.tools p{margin:5px 0}.tools pre{white-space:pre-wrap}.tools form{margin:10px 0}.tools input{min-width:140px;flex:1}.tools [data-alert]:not(:empty){padding:8px;border-left:3px solid #a95102;background:#fff3db}.rsi-value{display:block;font-size:26px;font-variant-numeric:tabular-nums}.futures .stock-only,.futures .equity-only,.futures .book-panel{display:none}.futures .grid{grid-template-columns:1fr}body:not(.futures) .future-only{display:none}
+@media(max-width:760px){.tools{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}nav{gap:2px}}
 </style>
 </head>
 <body>
@@ -194,6 +197,7 @@ tbody tr:last-child td{border-bottom:0}
 <main>
 <header>
 <h1>股票行情中心</h1>
+<nav aria-label="市场"><a aria-current="page" href="./index.html">股票</a><a href="./futures.html">期货</a></nav>
 <div class="badges">
 <span id="mode" class="badge live">实时行情</span>
 <span id="connection" class="badge" role="status">正在查询</span>
@@ -214,7 +218,7 @@ tbody tr:last-child td{border-bottom:0}
 <p id="input-help" class="muted input-help">六位代码默认按股票查询。查中证500请输入 SH000905 或 000905.SH。</p>
 <div class="recent">
 <div class="section-head"><h2>最近访问证券</h2></div>
-<table aria-label="最近访问证券票，最多显示三条">
+<table aria-label="最近访问证券，最多显示三条">
 <thead><tr><th scope="col">名称</th><th scope="col">上次报价</th><th scope="col">涨跌幅</th></tr></thead>
 <tbody id="recent-body"></tbody>
 </table>
@@ -243,10 +247,13 @@ tbody tr:last-child td{border-bottom:0}
 <div class="quote-metric"><span>最高</span><strong id="q-high">—</strong></div>
 <div class="quote-metric"><span>最低</span><strong id="q-low">—</strong></div>
 <div class="quote-metric"><span>昨收</span><strong id="q-prev">—</strong></div>
+<div class="quote-metric future-only"><span>持仓量（手）</span><strong id="q-interest">—</strong></div>
+<div class="quote-metric future-only"><span>该分钟成交量（手）</span><strong id="q-minute-volume">—</strong></div>
+<div class="quote-metric future-only"><span>合约乘数（元/点）</span><strong id="q-multiplier">—</strong></div>
 <div class="quote-metric"><span>成交量</span><strong id="q-volume">—</strong></div>
-<div class="quote-metric"><span>成交额</span><strong id="q-turnover-value">—</strong></div>
-<div class="quote-metric"><span>振幅</span><strong id="q-amplitude">—</strong></div>
-<div class="quote-metric"><span>换手率</span><strong id="q-turnover-rate">—</strong></div>
+<div class="quote-metric equity-only"><span>成交额</span><strong id="q-turnover-value">—</strong></div>
+<div class="quote-metric equity-only"><span>振幅</span><strong id="q-amplitude">—</strong></div>
+<div class="quote-metric equity-only"><span>换手率</span><strong id="q-turnover-rate">—</strong></div>
 <div class="quote-metric stock-only"><span>总市值</span><strong id="q-market-cap">—</strong></div>
 <div class="quote-metric stock-only"><span>流通市值</span><strong id="q-float-cap">—</strong></div>
 <div class="quote-metric stock-only"><span>总股本</span><strong id="q-shares">—</strong></div>
@@ -290,6 +297,9 @@ tbody tr:last-child td{border-bottom:0}
 </section>
 </div>
 
+<div class="tools">
+<section class="panel" id="rsi-panel"><h2>4 小时 RSI 警报</h2><strong class="rsi-value" data-rsi>—</strong><p data-zone></p><p data-alert role="alert"></p><p data-cross class="small"></p><p data-saved-alerts class="small"></p><p class="muted small">Wilder RSI（14）。日盘两段合计 4 小时，按北京时间 15:00 收盘确认。从区间外进入 70 及以上或 30 及以下时提醒一次。公开页在打开期间提醒，本机服务运行期间会记录已订阅品种的警报。</p></section>
+<section class="panel" id="assistant"></section></div>
 <section class="panel collection" aria-label="采集与持久化状态">
 <div class="section-head">
 <h2>本页采集与保存</h2>
@@ -340,9 +350,14 @@ tbody tr:last-child td{border-bottom:0}
 <p id="history-note" class="muted small" role="status">尚未查询。</p>
 </section>
 </main>
-<script src="tencent.js?v=market-symbol-2"></script>
-<script src="candles.js?v=market-symbol-2"></script>
-<script src="intraday.js?v=market-symbol-2"></script>
-<script src="market.js?v=market-symbol-2"></script>
+<script src="tencent.js?v=unified-markets-1"></script>
+<script src="candles.js?v=unified-markets-1"></script>
+<script src="intraday.js?v=unified-markets-1"></script>
+<script src="cffex.js?v=unified-markets-1"></script>
+<script src="quote-hub.js?v=unified-markets-1"></script>
+<script src="signals.js?v=unified-markets-1"></script>
+<script src="quote-assistant.js?v=unified-markets-1"></script>
+<script src="market-tools.js?v=unified-markets-1"></script>
+<script src="market.js?v=unified-markets-1"></script>
 </body>
 </html>

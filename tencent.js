@@ -367,6 +367,7 @@ async function json(url, signal) {
             open: tencentPrice(row[1]),
             close: tencentPrice(row[2]),
             high: tencentPrice(row[3]),
+            volume: tencentQuantity(row[5]),
             low: tencentPrice(row[4])
         });
     }
