@@ -1,0 +1,141 @@
+window.drawDailyCandles = function (svg, bars, selectDay) {
+  const NS = "http://www.w3.org/2000/svg";
+  svg.replaceChildren();
+
+  const data = (Array.isArray(bars) ? bars : []).slice(-60).map(bar => ({
+    bar,
+    open: Number(bar.open),
+    high: Number(bar.high),
+    low: Number(bar.low),
+    close: Number(bar.close)
+  })).filter(d =>
+    [d.open, d.high, d.low, d.close].every(Number.isFinite)
+  );
+  if (!data.length) return;
+
+  svg.style.display = "block";
+  svg.style.width = "100%";
+  const width = svg.getBoundingClientRect().width ||
+    (svg.parentElement && svg.parentElement.clientWidth) || 320;
+  const height = width < 480 ? 240 : 300;
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "日K线图，价格单位为元");
+
+  const left = 72, right = 12, top = 18, bottom = 38;
+  const plotWidth = Math.max(1, width - left - right);
+  const plotHeight = height - top - bottom;
+  const floorY = top + plotHeight;
+  let min = Math.min(...data.map(d => Math.min(d.low, d.open, d.close)));
+  let max = Math.max(...data.map(d => Math.max(d.high, d.open, d.close)));
+  const padding = max === min ? Math.max(Math.abs(min) * 0.02, 0.01) :
+    (max - min) * 0.08;
+  min -= padding;
+  max += padding;
+
+  const y = price => top + (max - price) / (max - min) * plotHeight;
+  const step = plotWidth / data.length;
+  const x = index => left + step * (index + 0.5);
+  const bodyWidth = Math.min(12, step * 0.65);
+  const decimals = max - min < 0.1 ? 4 : max - min < 1 ? 3 : 2;
+
+  function add(tag, attrs, parent = svg, text) {
+    const node = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([key, value]) =>
+      node.setAttribute(key, value)
+    );
+    if (text !== undefined) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function label(px, py, text, anchor) {
+    return add("text", {
+      x: px, y: py,
+      fill: "#52667b",
+      "font-size": 11,
+      "font-family": "system-ui, sans-serif",
+      "text-anchor": anchor
+    }, svg, text);
+  }
+
+  for (let i = 0; i <= 4; i++) {
+    const price = max - (max - min) * i / 4;
+    const py = top + plotHeight * i / 4;
+    add("line", {
+      x1: left, x2: left + plotWidth, y1: py, y2: py,
+      stroke: "#dce4eb", "stroke-width": 1
+    });
+    label(left - 8, py + 4, `${price.toFixed(decimals)}元`, "end");
+  }
+
+  data.forEach((d, index) => {
+    const cx = x(index);
+    const color = d.close >= d.open ? "#c63741" : "#167749";
+    const openY = y(d.open), closeY = y(d.close);
+    const bodyTop = Math.min(openY, closeY);
+    const bodyBottom = Math.max(openY, closeY);
+    const group = add("g", {
+      "data-date": d.bar.date,
+      tabindex: 0,
+      "aria-label": `${d.bar.date}，开盘${d.open}元，最高${d.high}元，最低${d.low}元，收盘${d.close}元`,
+      style: "cursor:pointer"
+    });
+
+    add("line", {
+      x1: cx, x2: cx, y1: y(d.high), y2: bodyTop,
+      stroke: color, "stroke-width": 1
+    }, group);
+    add("line", {
+      x1: cx, x2: cx, y1: bodyBottom, y2: y(d.low),
+      stroke: color, "stroke-width": 1
+    }, group);
+
+    if (d.open === d.close) {
+      add("line", {
+        x1: cx - bodyWidth / 2, x2: cx + bodyWidth / 2,
+        y1: openY, y2: openY,
+        stroke: color, "stroke-width": 1.5
+      }, group);
+    } else {
+      const bodyHeight = Math.max(1, bodyBottom - bodyTop);
+      add("rect", {
+        x: cx - bodyWidth / 2,
+        y: (bodyTop + bodyBottom - bodyHeight) / 2,
+        width: bodyWidth, height: bodyHeight,
+        fill: color
+      }, group);
+    }
+
+    add("rect", {
+      x: left + index * step, y: top,
+      width: step, height: plotHeight,
+      fill: "transparent", "pointer-events": "all"
+    }, group);
+
+    const select = () => {
+      if (typeof selectDay === "function") selectDay(d.bar);
+    };
+    group.addEventListener("pointerenter", select);
+    group.addEventListener("click", select);
+    group.addEventListener("focus", select);
+    group.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        select();
+      }
+    });
+  });
+
+  if (data.length === 1) {
+    label(x(0), floorY + 24, data[0].bar.date, "middle");
+  } else {
+    label(left, floorY + 24, data[0].bar.date, "start");
+    label(left + plotWidth, floorY + 24, data[data.length - 1].bar.date, "end");
+    if (width >= 480 && data.length > 2) {
+      const middle = Math.floor((data.length - 1) / 2);
+      label(x(middle), floorY + 24, data[middle].bar.date, "middle");
+    }
+  }
+};

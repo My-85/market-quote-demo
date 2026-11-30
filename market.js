@@ -1,0 +1,513 @@
+'use strict';
+
+(()=>{
+
+const $ = id => document.getElementById(id);
+let selected = '', generation = 0;
+const cells = [];
+const text=(id,value)=>{$(id).textContent=value===null||value===undefined||value===''?'—':String(value)};
+const present=v=>v!==null&&v!==undefined&&v!=='';
+const number=(v,digits)=>present(v)&&Number.isFinite(Number(v))?Number(v).toLocaleString('zh-CN',digits===undefined?{maximumFractionDigits:6}:{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
+const time=v=>{if(!present(v))return '—';const d=new Date(typeof v==='number'?v:String(v));return Number.isNaN(d.getTime())?String(v):d.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0')};
+const recentStorageKey = 'cn-stock-live-recent-v1';
+let recentQuotes = [];
+let recentStoredJSON = null;
+
+function quoteNumeric(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = value.trim();
+  if (!s || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function quoteFixed(value, digits = 2) {
+  return value === null ? null : number(value, digits);
+}
+
+function quoteSigned(value, percent = false) {
+  if (value === null) return null;
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return sign + number(Math.abs(value), 2) + (percent ? '%' : '');
+}
+
+function quotePercent(value) {
+  return value === null ? null : number(value, 2) + '%';
+}
+
+function quoteUnits(value, units) {
+  if (value === null) return null;
+  const magnitude = Math.abs(value);
+  for (const [scale, suffix, digits] of units) {
+    if (magnitude >= scale || scale === 1) {
+      return number(value / scale, digits) + suffix;
+    }
+  }
+  return null;
+}
+
+function quoteMoney(value) {
+  return quoteUnits(value, [
+    [1e8, '亿元', 2],
+    [1e4, '万元', 2],
+    [1, '元', 2]
+  ]);
+}
+
+function quoteCap(value) {
+  if (value === null) return null;
+  const yuan = value * 1e8;
+  return Number.isFinite(yuan) ? quoteMoney(yuan) : null;
+}
+
+function quoteDirection(element, value) {
+  if (!element) return;
+  element.classList.remove('up', 'down', 'flat');
+  element.classList.add(value > 0 ? 'up' : value < 0 ? 'down' : 'flat');
+}
+
+function quoteValidSymbol(symbol) {
+  return typeof symbol === 'string' && /^(?:sz|sh|bj)\d{6}$/.test(symbol);
+}
+
+function quoteValidEvent(value) {
+  return (typeof value === 'string' && value.trim() !== '') ||
+    (typeof value === 'number' && Number.isFinite(value));
+}
+
+function restoreRecentQuotes() {
+  try {
+    const raw = localStorage.getItem(recentStorageKey);
+    recentStoredJSON = raw;
+    recentQuotes = [];
+    if (raw === null) return;
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+
+    const seen = new Set();
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          !quoteValidSymbol(item.symbol) ||
+          typeof item.name !== 'string' || !item.name.trim() ||
+          !Object.prototype.hasOwnProperty.call(item, 'last_price') ||
+          !Object.prototype.hasOwnProperty.call(item, 'change_pct')) continue;
+
+      const price = quoteNumeric(item.last_price);
+      const pct = quoteNumeric(item.change_pct);
+      if ((item.last_price !== null && price === null) ||
+          (item.change_pct !== null && pct === null) ||
+          seen.has(item.symbol)) continue;
+
+      seen.add(item.symbol);
+      recentQuotes.push({
+        symbol: item.symbol,
+        name: item.name.trim(),
+        last_price: price,
+        change_pct: pct
+      });
+      if (recentQuotes.length === 3) break;
+    }
+  } catch (_) {
+    recentQuotes = [];
+    recentStoredJSON = null;
+  }
+}
+
+function persistRecentQuotes() {
+  const json = JSON.stringify(recentQuotes);
+  if (json === recentStoredJSON) return;
+  try {
+    localStorage.setItem(recentStorageKey, json);
+    recentStoredJSON = json;
+  } catch (_) {
+    // 存储不可用时，仍保留本次页面内的最近访问记录。
+  }
+}
+
+function updateQuoteOverview(q, visit) {
+  const ready = q && quoteValidSymbol(q.symbol) && quoteValidEvent(q.event_id);
+  const stats = ready && q.stats && typeof q.stats === 'object'
+    ? q.stats
+    : {};
+  const price = ready ? quoteNumeric(q.last_price) : null;
+  const value = key => ready ? quoteNumeric(stats[key]) : null;
+  const change = value('change');
+  const pct = value('change_pct');
+
+  text('last-price', quoteFixed(price));
+  text('q-change', quoteSigned(change));
+  text('q-pct', quoteSigned(pct, true));
+
+  const direction = change !== null ? change : pct;
+  quoteDirection($('last-price'), direction);
+  quoteDirection($('q-change'), direction);
+  quoteDirection($('q-pct'), direction);
+
+  for (const key of ['upper', 'lower', 'open', 'high', 'low', 'prev']) {
+    text('q-' + key, quoteFixed(value(key)));
+  }
+
+  text('q-volume', quoteUnits(value('volume_lots'), [
+    [1e4, '万手', 2],
+    [1, '手', 0]
+  ]));
+  text('q-turnover-value', quoteMoney(value('amount_yuan')));
+  text('q-amplitude', quotePercent(value('amplitude_pct')));
+  text('q-turnover-rate', quotePercent(value('turnover_pct')));
+  text('q-market-cap', quoteCap(value('market_cap_yi')));
+  text('q-float-cap', quoteCap(value('float_cap_yi')));
+
+  const shareUnits = [[1e8, '亿股', 2], [1e4, '万股', 2], [1, '股', 0]];
+  text('q-shares', quoteUnits(value('shares'), shareUnits));
+  text('q-float-shares', quoteUnits(value('float_shares'), shareUnits));
+  text('q-pb', quoteFixed(value('pb')));
+  text('q-pe', quoteFixed(value('pe_ttm')));
+
+  // 等待态调用 updateQuoteOverview(null, false)，上方会清空所有旧概览值。
+  if (!ready) return;
+
+  const index = recentQuotes.findIndex(item => item.symbol === q.symbol);
+  if (visit !== true && index < 0) return;
+
+  const previous = index >= 0 ? recentQuotes[index] : null;
+  const entry = {
+    symbol: q.symbol,
+    name: typeof q.name === 'string' && q.name.trim()
+      ? q.name.trim()
+      : previous ? previous.name : q.symbol.slice(2),
+    // 当前快照缺值时不继承旧报价，兼容缺价的旧回放。
+    last_price: price,
+    change_pct: pct
+  };
+
+  const before = JSON.stringify(recentQuotes);
+  if (visit === true) {
+    if (index >= 0) recentQuotes.splice(index, 1);
+    recentQuotes.unshift(entry);
+    recentQuotes = recentQuotes.slice(0, 3);
+  } else {
+    recentQuotes[index] = entry;
+  }
+
+  if (JSON.stringify(recentQuotes) !== before) {
+    persistRecentQuotes();
+    renderRecent();
+  }
+}
+
+function renderRecent() {
+  const body = $('recent-body');
+  if (!body) return;
+
+  const table = body.closest('table');
+  const headings = table ? table.querySelectorAll('thead tr:last-child th') : [];
+  if (headings.length >= 3) {
+    headings[headings.length - 2].textContent = '上次报价（元）';
+    headings[headings.length - 1].textContent = '上次涨跌幅';
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  for (const item of recentQuotes) {
+    const row = document.createElement('tr');
+    const nameCell = document.createElement('td');
+    const priceCell = document.createElement('td');
+    const pctCell = document.createElement('td');
+    const button = document.createElement('button');
+    const code = item.symbol.slice(2);
+
+    button.type = 'button';
+    button.textContent = item.name + ' (' + code + ')';
+    button.addEventListener('click', () => subscribe(code));
+    nameCell.appendChild(button);
+
+    priceCell.textContent = quoteFixed(item.last_price) ?? '—';
+    priceCell.title = '上次报价：最近一次收到的价格';
+    pctCell.textContent = quoteSigned(item.change_pct, true) ?? '—';
+    pctCell.title = '上次涨跌幅：最近一次收到的值';
+
+    quoteDirection(priceCell, item.change_pct);
+    quoteDirection(pctCell, item.change_pct);
+
+    row.append(nameCell, priceCell, pctCell);
+    fragment.appendChild(row);
+  }
+
+  body.replaceChildren(fragment);
+}
+
+window.addEventListener('storage', event => {
+  if (event.key === recentStorageKey || event.key === null) {
+    restoreRecentQuotes();
+    renderRecent();
+  }
+});
+restoreRecentQuotes();
+updateQuoteOverview(null, false);
+renderRecent();
+let minuteMode=false, minuteQuote=null, minuteKey='', minuteDay='', minutePoints=new Map(), minuteAbort, minuteWarning='';
+function resetMinutes(){
+ minuteAbort?.abort();minuteKey='';minuteDay='';minuteQuote=null;minutePoints.clear();minuteWarning='';
+ if(minuteMode)paintMinutes();
+}
+function paintMinutes(){
+ const q=minuteQuote,day=q?.source_time?.slice(0,10)||'';
+ text('minute-title',(q?q.name+' '+q.symbol.slice(2):selected)+' · 当日分时');
+ const points=Array.from(minutePoints,([minute,price])=>({minute,price})).sort((a,b)=>a.minute.localeCompare(b.minute));
+ const show=p=>text('minute-values',day+'　'+p.minute+'　成交价 '+number(p.price,2)+' 元');
+ if(points.length)show(points.at(-1));else text('minute-values',day?day+'　等待有效成交价':'等待该股行情');
+ window.drawIntraday($('minute-chart'),points,show);
+ text('minute-note',[minuteWarning,'按行情源交易日显示 · 同一分钟更新最后价格 · 午间休市断开'].filter(Boolean).join('　'));
+}
+function addTick(q){
+ const m=q.source_time.slice(11,16),price=Number(q.last_price);
+ if(price>0&&Number.isFinite(price)&&((m>='09:30'&&m<='11:30')||(m>='13:00'&&m<='15:00')))minutePoints.set(m,price);
+}
+function updateMinutes(q){
+ minuteQuote=q;if(!minuteMode||!q.source_time)return;
+ const day=q.source_time.slice(0,10),m=q.source_time.slice(11,16),key=q.symbol+'/'+day+'/'+m;
+ if(day!==minuteDay||(minuteKey&&key<minuteKey))minutePoints.clear();
+ minuteDay=day;
+ const old=minutePoints.get(m);addTick(q);
+ if(key===minuteKey){if(old!==minutePoints.get(m))paintMinutes();return}
+ minuteKey=key;minuteAbort?.abort();const controller=new AbortController();minuteAbort=controller;
+ minuteWarning='读取分钟历史中';paintMinutes();
+ json('/api/intraday/'+q.symbol+'?asof='+encodeURIComponent(q.source_time),controller.signal).then(result=>{
+   if(controller.signal.aborted||key!==minuteKey)return;
+   for(const p of result.points)minutePoints.set(p.minute,p.price);
+   addTick(minuteQuote);minuteWarning=result.warning||'';paintMinutes();
+ }).catch(()=>{if(!controller.signal.aborted){minuteWarning='分钟历史暂不可用，显示已收到的行情';minuteKey='';paintMinutes()}});
+}
+function chooseChart(on){
+ minuteMode=on;$('minute-view').hidden=!on;$('daily-view').hidden=on;
+ $('show-minute').setAttribute('aria-pressed',String(on));$('show-daily').setAttribute('aria-pressed',String(!on));
+ if(on){minuteKey='';minutePoints.clear();if(minuteQuote)updateMinutes(minuteQuote);else paintMinutes()}else{minuteAbort?.abort();renderChart()}
+}
+$('show-minute').onclick=()=>chooseChart(true);$('show-daily').onclick=()=>chooseChart(false);
+const chart={key:'',history:[],current:null,chosen:null,controller:null,retry:null,warning:'',loading:false};
+function renderChart(){
+ if(minuteMode)return;
+ const bars=chart.history.filter(b=>b.date!==chart.current?.date);
+ if(chart.current)bars.push(chart.current);
+ const visible=bars.slice(-60), svg=$('daily-chart');
+ const select=bar=>{
+   chart.chosen=bar.date===visible.at(-1)?.date?null:bar.date;
+   const partial=bar===chart.current&&chart.intraday;
+   text('chart-values',bar.date+'　开 '+number(bar.open,2)+'　高 '+number(bar.high,2)+'　低 '+number(bar.low,2)+(partial?'　最新 ':'　收 ')+number(bar.close,2));
+   svg.querySelector('g[data-active]')?.removeAttribute('data-active');
+   svg.querySelector('g[data-date="'+bar.date+'"]')?.setAttribute('data-active','');
+ };
+ window.drawDailyCandles(svg,visible,select);
+ if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
+ else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待该股行情');
+ const dayNote=chart.intraday?(chart.current?'当日 K 线随最新报价更新':'当日开高低收暂缺，显示已有历史'):'';
+ text('chart-note',[chart.warning,visible.length?'共 '+visible.length+' 个交易日':'',visible.length?'红涨绿跌 · 指向或点选交易日查看价格':'',dayNote].filter(Boolean).join('　'));
+}
+function resetChart(code){
+ chart.controller?.abort();clearTimeout(chart.retry);
+ Object.assign(chart,{key:'',history:[],current:null,chosen:null,warning:'',loading:false,intraday:false});
+ text('chart-title',code+' · 日 K 线');renderChart();
+}
+function updateChart(q){
+ if(!q.source_time)return;
+ const day=q.source_time.slice(0,10), intraday=q.source_time.slice(11,13)<'15';
+ const key=q.symbol+'/'+day+'/'+intraday;
+ text('chart-title',q.name+' '+q.symbol.slice(2)+' · 日 K 线');
+ const changed=JSON.stringify(chart.current)!==JSON.stringify(q.daily??null);
+ chart.current=q.daily??null;chart.intraday=intraday;
+ if(key===chart.key){if(changed)renderChart();return}
+ chart.controller?.abort();clearTimeout(chart.retry);
+ Object.assign(chart,{key,history:[],chosen:null,warning:'',loading:true});
+ const controller=new AbortController();chart.controller=controller;renderChart();
+ async function load(){
+   try{
+     const result=await json('/api/candles/'+q.symbol+'?asof='+encodeURIComponent(q.source_time),controller.signal);
+     if(controller.signal.aborted||chart.key!==key)return;
+     chart.history=result.bars;chart.warning=result.warning||'';
+   }catch(e){
+     if(controller.signal.aborted||chart.key!==key)return;
+     chart.warning='历史日线暂时不可用，将自动重试';
+   }
+   chart.loading=false;renderChart();
+   if(chart.warning)chart.retry=setTimeout(load,60000);
+ }
+ load();
+}
+let chartWidth=0;
+new ResizeObserver(entries=>{const w=entries[0].contentRect.width;if(w!==chartWidth){chartWidth=w;renderChart()}}).observe($('daily-chart'));
+function notice(message,error=false){text('notice',message);$('notice').className='notice'+(error?' error':'')}
+function marketSymbol(code) {
+  if (/^6/.test(code)) return 'sh'+code;
+  if (/^[489]/.test(code)) return 'bj'+code;
+  return 'sz'+code;
+}
+function resolveInput(value) {
+  const parts=/^(?:(sh|sz|bj)[. :_-]?)?([034689][0-9]{5})$/i.exec(value.trim());
+  if (!parts || (parts[1] && parts[1].toLowerCase() !== marketSymbol(parts[2]).slice(0,2))) {
+    throw Error('请输入沪深北 A 股的六位代码，例如 600519、300750 或 BJ920001。');
+  }
+  return parts[2];
+}
+const levels = ['一','二','三','四','五'];
+for (const side of ['asks', 'bids']) {
+  const selling = side === 'asks';
+  for (let i = 0; i < 5; i++) {
+    const level = selling ? 4 - i : i;
+    const row = $('book').insertRow();
+    row.className = selling ? 'sell' : 'buy';
+    row.insertCell().textContent = (selling ? '卖' : '买') + levels[level];
+    cells.push({side, level, price: row.insertCell(), quantity: row.insertCell()});
+  }
+}
+function draw(q,kind){
+text('stock-name',q.name);text('stock-code',q.symbol);text('quote-kind',kind);text('last-price',number(q.last_price,2));
+text('source-time',time(q.source_time));text('received-time',typeof q.received_ms==='number'?time(q.received_ms):'—');text('qty-unit','数量单位：'+(present(q.qty_unit)?q.qty_unit:'—'));
+renderBook(q);
+
+}
+function renderBook(q) {
+  const priced = {bids: 0, asks: 0};
+  for (const cell of cells) {
+    const level = q[cell.side]?.[cell.level];
+    if (present(level?.price)) priced[cell.side]++;
+    cell.price.textContent = number(level?.price, 2);
+    cell.quantity.textContent = number(level?.qty);
+  }
+  let note = '等待盘口快照。';
+  if (q.event_id) {
+    note = priced.bids === 5 && priced.asks === 5
+      ? '当前快照买卖各五档均有报价。'
+      : `当前快照买方 ${priced.bids}/5 档、卖方 ${priced.asks}/5 档有报价。价格「—」表示该档未报价，数量 0 表示行情源报零。`;
+  }
+  if ($('book-note').textContent !== note) text('book-note', note);
+}
+
+const counters = {accepted:0,persisted:0,pending:0,errors:0};
+const samples = {parse:[],store:[],e2e:[]};
+let dbReady, timer, activeRequest, lastStamp = '', lastContent = '', firstVisit = true;
+
+function database() {
+  if (!dbReady) dbReady = new Promise((resolve,reject) => {
+    const req = indexedDB.open('cn-stock-live-history',1);
+    req.onupgradeneeded = () => req.result.createObjectStore('quotes',{keyPath:'symbol'});
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }).catch(err=>{dbReady=null;throw err});
+  return dbReady;
+}
+function recordTime(kind,elapsed) {
+  const list=samples[kind];
+  list.push(elapsed);
+  if(list.length>256) list.shift();
+  const sorted=[...list].sort((a,b)=>a-b);
+  text(kind+'-n',list.length);
+  for(const pct of [50,95]) text(kind+'-p'+pct,number(sorted[Math.ceil(sorted.length*pct/100)-1],2));
+}
+function updateCounters() {
+  for(const [k,v] of Object.entries(counters)) text(k,number(v,0));
+}
+function reportError(message) {
+  counters.errors++;updateCounters();text('last-error','最近错误：'+message);
+}
+async function saveQuote(q) {
+  const start=performance.now();
+  counters.pending++;updateCounters();
+  try {
+    const db=await database();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('quotes','readwrite'),store=tx.objectStore('quotes');
+      const get=store.get(q.symbol);
+      get.onsuccess=()=>{
+        const rows=get.result?.rows || [];
+        const item={time:q.source_time,received:q.received_ms,price:q.last_price,name:q.name};
+        rows.unshift(item);
+        store.put({symbol:q.symbol,rows:rows.sort((a,b)=>b.received-a.received).slice(0,8)});
+      };
+      tx.oncomplete=resolve;
+      tx.onabort=()=>reject(tx.error);
+    });
+    counters.persisted++;recordTime('store',performance.now()-start);
+  } catch { reportError('当前浏览器未能保存历史报价'); }
+  finally { counters.pending--;updateCounters(); }
+}
+$('history-button').onclick=async()=>{
+  const gen=generation;
+  try{
+    const db=await database();
+    const rows=await new Promise((resolve,reject)=>{
+      const request=db.transaction('quotes').objectStore('quotes').get(marketSymbol(selected));
+      request.onsuccess=()=>resolve(request.result?.rows||[]); request.onerror=()=>reject(request.error);
+    });
+    if(gen!==generation)return;
+    $('history').replaceChildren();
+    for(const q of rows){
+      const row=$('history').insertRow();
+      for(const value of [time(q.time),time(q.received),number(q.price,2),'在线查询','腾讯行情']) row.insertCell().textContent=value;
+    }
+    text('history-note',rows.length?'已加载 '+rows.length+' 条本机报价。':'这台设备还没有保存该股报价。');
+  } catch {if(gen===generation) text('history-note','浏览器暂时无法读取历史报价。')}
+};
+function cancelPoll() {
+  clearTimeout(timer);
+  activeRequest?.abort();
+}
+async function poll(gen) {
+  if(gen!==generation || document.hidden)return;
+  const controller=new AbortController();
+  activeRequest=controller;
+  const start=performance.now();
+  let retry=true;
+  try {
+    const q=await getQuote(marketSymbol(selected),controller.signal);
+    if(gen!==generation || controller.signal.aborted)return;
+    const arrived=performance.now();
+    recordTime('parse',arrived-start);
+    const fingerprint=JSON.stringify([q.source_time,q.last_price,q.bids,q.asks,q.stats]);
+    if(q.source_time>=lastStamp && fingerprint!==lastContent){
+      lastStamp=q.source_time;lastContent=fingerprint;
+      draw(q,'最新报价');updateQuoteOverview(q,firstVisit);firstVisit=false;
+      updateChart(q);updateMinutes(q);
+      counters.accepted++;
+      void saveQuote(q);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(gen===generation && !document.hidden)recordTime('e2e',performance.now()-arrived);
+      }));
+    } else if(minuteMode && !minuteKey) updateMinutes(q);
+    text('connection','已连接');text('freshness',Date.now()-Date.parse(q.source_time)>180000?'最近一笔报价':'已获取报价');
+    notice('来源：腾讯行情 · 每 3 秒查询一次，价格以行情时间为准。');
+    text('status-note','最近查询（北京时间） '+time(q.received_ms));
+  } catch(err) {
+    if(gen!==generation || controller.signal.aborted)return;
+    const missing=err.message==='未找到该证券';
+    retry=!missing;
+    text('connection',missing?'无此证券':'暂时无法连接');
+    text('freshness',missing?'无报价':'查询失败');
+    notice(missing?'行情源未找到这个代码，请核对后重新输入。':'暂时无法取得新报价，稍后自动重试。',true);
+    reportError(missing?'行情源未找到该证券':err.message);
+  } finally {
+    if(gen===generation && activeRequest===controller && !controller.signal.aborted && !document.hidden && retry)
+      timer=setTimeout(()=>poll(gen),3000);
+  }
+}
+function subscribe(code) {
+  cancelPoll();generation++;selected=code;firstVisit=true;lastStamp='';lastContent='';
+  $('symbol').value=code;
+  resetMinutes();resetChart(code);
+  draw({symbol:code,name:'正在查询'},'等待报价');updateQuoteOverview(null,false);
+  $('history').replaceChildren();text('history-note','点击「查询历史」查看已保存的报价。');
+  $('history-button').disabled=false;
+  text('connection','查询中');text('freshness','等待报价');notice('正在查询 '+code+'…');
+  void poll(generation);
+}
+$('subscribe').addEventListener('submit',e=>{
+  e.preventDefault();
+  try{subscribe(resolveInput($('symbol').value))}catch(err){notice(err.message,true)}
+});
+document.addEventListener('visibilitychange',()=>{cancelPoll();if(!document.hidden)void poll(generation)});
+window.addEventListener('pagehide',cancelPoll);
+window.addEventListener('pageshow',ev=>{if(ev.persisted && !document.hidden){cancelPoll();void poll(generation)}});
+chooseChart(true);updateCounters();
+subscribe(recentQuotes[0]?.symbol.slice(2)||'000001');
+})();
