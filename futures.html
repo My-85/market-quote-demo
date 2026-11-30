@@ -223,10 +223,10 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <tbody id="recent-body"></tbody>
 </table>
 </div>
-<div id="notice" class="notice" role="status" aria-live="polite">选择证券开始订阅。</div>
+<div id="notice" class="notice" role="status" aria-live="polite">输入合约代码查看行情。</div>
 </section>
 
-<section class="panel quote-summary" aria-label="证券行情摘要">
+<section class="panel quote-summary" aria-label="期货行情摘要">
 <div class="quote-header">
 <div class="security">
 <span id="stock-name" class="stock">等待行情</span>
@@ -234,8 +234,8 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <span id="quote-kind" class="badge">无数据</span>
 </div>
 <div class="quote-price">
-<div class="ticker-field"><small id="latest-label">最新价（元）</small><span id="last-price" class="price">—</span>
-</div><div class="ticker-field"><small id="change-label">涨跌额（元）</small><span id="q-change" class="change flat" aria-label="涨跌额">—</span>
+<div class="ticker-field"><small id="latest-label">最新分钟收盘（点）</small><span id="last-price" class="price">—</span>
+</div><div class="ticker-field"><small id="change-label">较昨收（点）</small><span id="q-change" class="change flat" aria-label="涨跌额">—</span>
 </div><div class="ticker-field"><small>较昨收涨跌幅</small><span id="q-pct" class="change flat" aria-label="涨跌幅">—</span>
 </div><div class="source">行情时间（北京） <span id="source-time">—</span></div>
 </div>
@@ -265,21 +265,21 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 
 </div>
 <div class="grid">
-<section class="panel chart-panel" aria-label="股票价格走势">
+<section class="panel chart-panel" aria-label="股指期货走势">
 <div class="chart-tools" role="group" aria-label="走势图切换">
 <button id="show-minute" type="button" aria-pressed="true" aria-controls="minute-view">当日分时</button>
 <button id="show-daily" type="button" aria-pressed="false" aria-controls="daily-view">日 K 线</button>
 </div>
 <div id="minute-view" class="chart-view">
-<div class="section-head"><h2 id="minute-title">当日分时</h2><span id="minute-unit" class="muted small">成交价 · 元</span></div>
+<div class="section-head"><h2 id="minute-title">当日分时</h2><span id="minute-unit" class="muted small">合约报价 · 点</span></div>
 <p id="minute-values" class="chart-values">等待行情</p>
-<svg id="minute-chart" width="100%" height="240" role="img" aria-label="当日分时，价格单位为元"></svg>
+<svg id="minute-chart" width="100%" height="240" role="img" aria-label="当日分时，报价单位为点"></svg>
 <p id="minute-note" class="chart-note muted"></p>
 </div>
 <div id="daily-view" class="chart-view" hidden>
 <div class="section-head"><h2 id="chart-title">日 K 线</h2><span class="muted small">合约日线 · 最多 60 个交易日</span></div>
 <p id="chart-values" class="chart-values">等待行情</p>
-<svg id="daily-chart" width="100%" height="240" role="img" aria-label="日 K 线，价格单位为元"></svg>
+<svg id="daily-chart" width="100%" height="240" role="img" aria-label="日 K 线，报价单位为点"></svg>
 <p id="chart-note" class="chart-note muted"></p>
 </div>
 </section>
@@ -321,7 +321,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 </div>
 <div class="latency">
 <h2>行情处理耗时 <span class="muted small">单位：毫秒</span></h2>
-<table aria-label="服务端耗时统计，单位毫秒">
+<table aria-label="本页耗时统计，单位毫秒">
 <thead><tr><th scope="col">统计环节</th><th scope="col">样本数</th><th scope="col">中位数</th><th scope="col" title="约 95% 的样本耗时在这个数值以内">第 95 百分位</th></tr></thead>
 <tbody>
 <tr><td>请求行情</td><td id="parse-n">—</td><td id="parse-p50">—</td><td id="parse-p95">—</td></tr>
@@ -331,7 +331,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 </table>
 </div>
 </div>
-<p class="status-description">本页统计最近 256 次耗时。历史报价保存在当前浏览器，每只股票最多 8 条。</p>
+<p class="status-description">本页统计最近 256 次耗时。历史报价保存在当前浏览器，每个合约最多 8 条。</p>
 <p id="last-error" class="small detail muted">最近错误：—</p>
 <p id="status-note" class="small muted" role="status">页面打开时每 30 秒查询一次。</p>
 </section>

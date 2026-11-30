@@ -275,7 +275,7 @@ function paintMinutes(){
  text('minute-title',(q?q.name+' '+(q.instrument?.code||q.symbol.slice(2)):selected)+' · 当日分时');
  const points=Array.from(minutePoints,([minute,price])=>({minute,price})).sort((a,b)=>a.minute.localeCompare(b.minute));
  const show=p=>text('minute-values',day+'　'+p.minute+(q?.isIndex?'　指数 ':'　成交价 ')+number(p.price,2)+((q?.isIndex||futuresPage)?' 点':' 元'));
- if(points.length)show(points.at(-1));else text('minute-values',day?day+'　等待有效成交价':'等待该股行情');
+ if(points.length)show(points.at(-1));else text('minute-values',day?day+'　等待有效成交价':'等待行情');
  window.drawIntraday($('minute-chart'),points,show,(q?.isIndex||futuresPage)?'点':'元');
  text('minute-note',[minuteWarning,'按行情源交易日显示 · 同一分钟更新最后价格 · 午间休市断开'].filter(Boolean).join('　'));
 }
@@ -319,7 +319,7 @@ function renderChart(){
  };
  window.drawDailyCandles(svg,visible,select,chart.unit||'元');
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
- else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待该股行情');
+ else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待行情');
  const dayNote=chart.intraday?(chart.current?'当日 K 线随最新报价更新':'当日开高低收暂缺，显示已有历史'):'';
  text('chart-note',[chart.warning,visible.length?'共 '+visible.length+' 个交易日':'',visible.length?'红涨绿跌 · 指向或点选交易日查看价格':'',dayNote].filter(Boolean).join('　'));
 }
@@ -477,7 +477,7 @@ $('history-button').onclick=async()=>{
       const row=$('history').insertRow();
       for(const value of [time(q.time),time(q.received),number(q.price,2),'在线查询',q.payload?.source==='sina-futures'?'新浪期货':'腾讯行情']) row.insertCell().textContent=value;
     }
-    text('history-note',rows.length?'已加载 '+rows.length+' 条本机报价。':'这台设备还没有保存该股报价。');
+    text('history-note',rows.length?'已加载 '+rows.length+' 条本机报价。':'这台设备还没有保存该品种的报价。');
   } catch {if(gen===generation) text('history-note','浏览器暂时无法读取历史报价。')}
 };
 function cancelPoll() {
