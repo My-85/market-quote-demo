@@ -542,5 +542,7 @@ window.addEventListener('pagehide',cancelPoll);
 window.addEventListener('pageshow',ev=>{if(ev.persisted && !document.hidden){cancelPoll();void poll(generation)}});
 chooseChart(true);updateCounters();
 if(QuoteHub.local)text('status-mode','本机 Python 行情服务 · 页面历史另存于本浏览器');
-subscribe(recentQuotes[0]?.symbol||(futuresPage?'CFFEX.'+QuoteHub.frontContract():'sz000001'));
+const linkedSymbol = new URLSearchParams(location.search).get('symbol');
+const initialSymbol = !futuresPage && quoteValidSymbol(linkedSymbol) ? linkedSymbol : recentQuotes[0]?.symbol;
+subscribe(initialSymbol || (futuresPage ? 'CFFEX.' + QuoteHub.frontContract() : 'sz000001'));
 })();
