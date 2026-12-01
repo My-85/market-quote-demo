@@ -70,8 +70,11 @@ function connectHeatmapFeed(rows,onBatch,onStatus,day){
     else if(visible() && !mainStop)startWorker();
   }
   const hide=()=>{pageHidden=true;close();};
-  const streamURL=document.querySelector('meta[name=heatmap-stream]')?.content ||
-    (location.pathname.startsWith('/markets/')?'/api/heatmap/stream':'');
+  const publicBoard=location.origin==='https://my-85.github.io' &&
+    location.pathname.startsWith('/market-quote-demo/');
+  const defaultStream=publicBoard?'https://my85-market-quote-relay.onrender.com/api/heatmap/stream':
+    location.pathname.startsWith('/markets/')?'/api/heatmap/stream':'';
+  const streamURL=document.querySelector('meta[name=heatmap-stream]')?.content || defaultStream;
   function start(){
     if(streamURL && typeof EventSource==='function')openStream();
     else startWorker();
