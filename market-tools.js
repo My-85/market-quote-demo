@@ -26,7 +26,9 @@ window.MarketTools = function (host,assistantHost,getCurrent,lookup) {
   const transient=new Map();
   function update(q,prev,bars){
     viewed=q.symbol;showSaved(q.symbol);
-    const result=MarketSignals.evaluate(bars,q.source_time,14);
+    const gold=q.instrument.exchange==='SHFE';
+    host.querySelector('p.muted').textContent=gold?'Wilder RSI（14）。每 16 根完整的 15 分钟线组成一根 4 小时线，休市时间跳过。进入超买或超卖区间时提醒。':'Wilder RSI（14）。北京时间 15:00 收盘确认，首次进入 70 及以上或 30 及以下时提醒。';
+    const result=gold?MarketSignals.evaluateCompleted(q.fourHours||[],14):MarketSignals.evaluate(bars,q.source_time,14);
     const recent=result.signals.at(-1);
     q.rsi=result.value;q.rsi_time=result.barTime;
     const names={overbought:'超买',oversold:'超卖',neutral:'中性',warming:'历史数据不足'};

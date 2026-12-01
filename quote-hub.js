@@ -17,7 +17,7 @@ window.QuoteHub = (() => {
     }
   });
   register({
-    matches:id=>/^CFFEX\.(IF|IH|IC|IM)\d{4}$/.test(id),
+    matches:id=>/^(?:CFFEX\.(?:IF|IH|IC|IM)|SHFE\.AU)\d{4}$/.test(id),
     load:(id,signal)=>CffexFeed.load(id,signal),
     async history(id,stamp,kind){
       const item=data.get(id);
@@ -36,10 +36,23 @@ window.QuoteHub = (() => {
       bids:q.bids.map(numericLevel),asks:q.asks.map(numericLevel)};
   }
   function numericLevel(l){return {price:l.price==null?null:Number(l.price),qty:l.qty==null?null:Number(l.qty)}}
+  const goldHistory = new Map();
   async function snapshot(id,signal){
     const item=local?{quote:await localJSON('/api/quote/'+encodeURIComponent(id),signal)}:await source(id).load(id,signal);
     if(!item.quote?.source_time)throw Error('行情源暂无带时间的报价');
     item.quote=normalize(item.quote);
+    if(id.startsWith('SHFE.')){
+      const slot=Math.floor(Date.parse(item.quote.source_time)/60000);
+      let saved=goldHistory.get(id);
+      if(saved?.slot!==slot){
+        try{
+          const bars=local?await localJSON('/api/four-hour/'+id,signal):
+            goldFourHours(await CffexFeed.quarters(id,signal||new AbortController().signal),item.quote.source_time);
+          saved={bars,slot};goldHistory.set(id,saved);
+        }catch(e){if(signal?.aborted)throw e;}
+      }
+      item.quote.fourHours=saved?.bars||[];
+    }
     data.set(id,item);names.set(item.quote.name,id);return item.quote;
   }
   async function history(id,stamp,kind,signal){

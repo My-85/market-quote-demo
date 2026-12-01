@@ -12,14 +12,14 @@ const tools=MarketTools($('rsi-panel'),$('assistant'),()=>currentQuote,async tar
   const alias=QuoteHub.names.get(target)||recentQuotes.find(q=>q.name===target)?.symbol;
   let id=alias;
   if(!id) {
-    if(/^(CFFEX\.)?(IF|IH|IC|IM)\d{4}$/i.test(target)) id='CFFEX.'+CffexFeed.normalize(target);
+    if(/^((?:CFFEX|SHFE)\.)?(IF|IH|IC|IM|AU)\d{4}$/i.test(target)) id=CffexFeed.instrument(target).id;
     else if(/[0-9]/.test(target)) id=resolveInput(target);
     else throw Error('名称未收录，请输入该品种的完整代码。');
   }
   if(id===selected && currentQuote)return currentQuote;
   const signal=AbortSignal.timeout(18000),q=await QuoteHub.snapshot(id,signal);
   const {bars}=await QuoteHub.history(id,q.source_time,'candles',signal);
-  const r=MarketSignals.evaluate(bars,q.source_time);return {...q,rsi:r.value,rsi_time:r.barTime};
+  const r=q.fourHours?MarketSignals.evaluateCompleted(q.fourHours,14):MarketSignals.evaluate(bars,q.source_time);return {...q,analysisBars:bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19)),rsi:r.value,rsi_time:r.barTime};
 });
 const text=(id,value)=>{$(id).textContent=value===null||value===undefined||value===''?'—':String(value)};
 const present=v=>v!==null&&v!==undefined&&v!=='';
@@ -84,7 +84,7 @@ function quoteDirection(element, value) {
 }
 
 function quoteValidSymbol(symbol) {
-  return typeof symbol === 'string' && (futuresPage?/^CFFEX\.(?:IF|IH|IC|IM)\d{4}$/:/^(?:sz|sh|bj)\d{6}$/).test(symbol);
+  return typeof symbol === 'string' && (futuresPage?/^(?:CFFEX\.(?:IF|IH|IC|IM)|SHFE\.AU)\d{4}$/:/^(?:sz|sh|bj)\d{6}$/).test(symbol);
 }
 
 function quoteValidEvent(value) {
@@ -241,7 +241,7 @@ function renderRecent() {
     button.addEventListener('click', () => subscribe(item.symbol));
     nameCell.appendChild(button);
 
-    priceCell.textContent = item.last_price === null ? '—' : quoteFixed(item.last_price) + ((item.isIndex||futuresPage) ? ' 点' : ' 元');
+    priceCell.textContent = item.last_price === null ? '—' : quoteFixed(item.last_price) + (item.symbol.startsWith('SHFE.')?' 元/克':(item.isIndex||futuresPage)?' 点':' 元');
     priceCell.title = '上次报价：最近一次收到的价格';
     pctCell.textContent = quoteSigned(item.change_pct, true) ?? '—';
     pctCell.title = '上次涨跌幅：最近一次收到的值';
@@ -273,6 +273,13 @@ function resetMinutes(){
 function paintMinutes(){
  const q=minuteQuote,day=q?.source_time?.slice(0,10)||'';
  text('minute-title',(q?q.name+' '+(q.instrument?.code||q.symbol.slice(2)):selected)+' · 当日分时');
+ if(q?.instrument?.exchange==='SHFE'){
+   const show=p=>text('minute-values',p.stamp.slice(0,16).replace('T',' ')+'　'+number(p.price,2)+' 元/克');
+   const points=Array.from(minutePoints.values()).filter(p=>p?.stamp);
+   if(points.length)show(points.at(-1));else text('minute-values','等待读取夜盘与日盘分钟线');
+   drawGoldMinutes($('minute-chart'),points,show,'元/克');
+   text('minute-note',minuteWarning||'北京时间 · 包含行情源已返回的夜盘和日盘分钟线');return;
+ }
  const points=Array.from(minutePoints,([minute,price])=>({minute,price})).sort((a,b)=>a.minute.localeCompare(b.minute));
  const show=p=>text('minute-values',day+'　'+p.minute+(q?.isIndex?'　指数 ':'　成交价 ')+number(p.price,2)+((q?.isIndex||futuresPage)?' 点':' 元'));
  if(points.length)show(points.at(-1));else text('minute-values',day?day+'　等待有效成交价':'等待行情');
@@ -280,6 +287,7 @@ function paintMinutes(){
  text('minute-note',[minuteWarning,'按行情源交易日显示 · 同一分钟更新最后价格 · 午间休市断开'].filter(Boolean).join('　'));
 }
 function addTick(q){
+ if(q.instrument?.exchange==='SHFE')return;
  const m=q.source_time.slice(11,16),price=Number(q.last_price);
  if(price>0&&Number.isFinite(price)&&((m>='09:30'&&m<='11:30')||(m>='13:00'&&m<='15:00')))minutePoints.set(m,price);
 }
@@ -294,7 +302,7 @@ function updateMinutes(q){
  minuteWarning='读取分钟历史中';paintMinutes();
  QuoteHub.history(q.symbol,q.source_time,'intraday',controller.signal).then(result=>{
    if(controller.signal.aborted||key!==minuteKey)return;
-   for(const p of result.points)minutePoints.set(p.minute,p.price);
+   if(q.instrument?.exchange==='SHFE'){minutePoints.clear();for(const p of result.points)minutePoints.set(p.stamp,p)}else for(const p of result.points)minutePoints.set(p.minute,p.price);
    addTick(minuteQuote);minuteWarning=result.warning||'';paintMinutes();
  }).catch(()=>{if(!controller.signal.aborted){minuteWarning='分钟历史暂不可用，显示已收到的行情';minuteKey='';paintMinutes()}});
 }
@@ -336,7 +344,7 @@ function updateChart(q){
  const key=q.symbol+'/'+day+'/'+intraday;
  text('chart-title',q.name+' '+(q.instrument?.code||q.symbol.slice(2))+' · 日 K 线');
  const changed=JSON.stringify(chart.current)!==JSON.stringify(q.daily??null);
- chart.current=q.daily??null;chart.intraday=intraday;chart.unit=(q.isIndex||futuresPage)?'点':'元';
+ chart.current=q.daily??null;chart.intraday=intraday;chart.unit=q.instrument?.unit||'元';
  if(key===chart.key){if(changed)renderChart();return}
  chart.controller?.abort();clearTimeout(chart.retry);
  Object.assign(chart,{key,history:[],chosen:null,warning:'',loading:true});
@@ -391,7 +399,7 @@ text('latest-label',isIndex?'最新点位（点）':'最新价（元）');
 text('change-label',isIndex?'涨跌点数（点）':'涨跌额（元）');
 text('minute-unit',isIndex?'指数 · 点':'成交价 · 元');
 if(futuresPage){
-  text('latest-label','最新分钟收盘（点）');text('minute-unit','合约报价 · 点');text('change-label','较昨收（点）');
+  const u=q.instrument?.unit||'点'; text('latest-label','最新分钟收盘（'+u+'）');text('minute-unit','合约报价 · '+u);text('change-label','较昨收（'+u+'）');text('multiplier-label',q.instrument?.exchange==='SHFE'?'合约单位（克/手）':'合约乘数（元/点）');
   text('q-interest',number(q.extensions?.open_interest));text('q-minute-volume',number(q.extensions?.minute_volume));
   text('q-multiplier',number(q.instrument?.multiplier));
 }
@@ -510,7 +518,7 @@ async function poll(gen) {
       }));
     } else if(minuteMode && !minuteKey) updateMinutes(q);
     text('connection','已连接');text('freshness',Date.now()-Date.parse(q.source_time)>180000?'最近一笔报价':'已获取报价');
-    notice(futuresPage?'中金所 · 新浪财经分钟行情 · 每 30 秒查询，最新价取最后一根分钟线收盘。':'来源：腾讯行情 · 每 3 秒查询一次，价格以行情时间为准。');
+    notice(futuresPage?(q.instrument.exchange==='SHFE'?'上期所':'中金所')+' · 新浪财经分钟行情 · 每 30 秒查询':'来源：腾讯行情 · 每 3 秒查询一次，价格以行情时间为准。');
     text('status-note','最近查询（北京时间） '+time(q.received_ms));
   } catch(err) {
     if(gen!==generation || controller.signal.aborted)return;
@@ -537,7 +545,7 @@ function subscribe(code) {
 }
 $('subscribe').addEventListener('submit',e=>{
   e.preventDefault();
-  try{subscribe(futuresPage?'CFFEX.'+CffexFeed.normalize($('symbol').value):resolveInput($('symbol').value))}catch(err){notice(err.message,true)}
+  try{subscribe(futuresPage?CffexFeed.instrument($('symbol').value).id:resolveInput($('symbol').value))}catch(err){notice(err.message,true)}
 });
 document.addEventListener('visibilitychange',()=>{cancelPoll();if(!document.hidden)void poll(generation)});
 window.addEventListener('pagehide',cancelPoll);
@@ -545,6 +553,6 @@ window.addEventListener('pageshow',ev=>{if(ev.persisted && !document.hidden){can
 chooseChart(new URLSearchParams(location.search).get('view') !== 'daily');updateCounters();
 if(QuoteHub.local)text('status-mode','本机 Python 行情服务 · 页面历史另存于本浏览器');
 const linkedSymbol = new URLSearchParams(location.search).get('symbol');
-const initialSymbol = !futuresPage && quoteValidSymbol(linkedSymbol) ? linkedSymbol : recentQuotes[0]?.symbol;
+const initialSymbol = quoteValidSymbol(linkedSymbol) ? linkedSymbol : recentQuotes[0]?.symbol;
 subscribe(initialSymbol || (futuresPage ? 'CFFEX.' + QuoteHub.frontContract() : 'sz000001'));
 })();

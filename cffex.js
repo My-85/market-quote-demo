@@ -4,9 +4,11 @@
   const ROOT = 'https://stock2.finance.sina.com.cn/futures/api/jsonp.php/';
   const SOURCES = Object.freeze({
     minutes: 'InnerFuturesNewService.getFewMinLine',
+    quarter: 'InnerFuturesNewService.getFewMinLine',
     bars: 'InnerFuturesNewService.getDailyKLine'
   });
   const PRODUCTS = Object.freeze({
+    AU: ['沪金', 1000],
     IF: ['沪深300股指期货', 300],
     IH: ['上证50股指期货', 300],
     IC: ['中证500股指期货', 200],
@@ -16,8 +18,10 @@
 
   function normalize(input) {
     if (typeof input !== 'string') throw new TypeError('合约代码必须是字符串');
-    const code = input.trim().toUpperCase().replace(/^CFFEX\./, '');
-    if (!/^(IF|IH|IC|IM)\d{2}(0[1-9]|1[0-2])$/.test(code)) {
+    const raw = input.trim().toUpperCase();
+    const code = raw.replace(/^(CFFEX|SHFE)\./, '');
+    if(raw.includes('.') && raw.split('.')[0] !== (code.startsWith('AU')?'SHFE':'CFFEX')) throw Error('交易所与合约不匹配');
+    if (!/^(IF|IH|IC|IM|AU)\d{2}(0[1-9]|1[0-2])$/.test(code)) {
       throw new RangeError('需要真实月份代码，例如 IF2612；不支持连续合约');
     }
     // YYMM 不按当前日期判过期：历史合约仍可查询。
@@ -28,12 +32,12 @@
     const code = normalize(input);
     const [name, multiplier] = PRODUCTS[code.slice(0, 2)];
     return {
-      id: 'CFFEX.' + code,
-      exchange: 'CFFEX',
+      id: (code.startsWith('AU')?'SHFE.':'CFFEX.') + code,
+      exchange: code.startsWith('AU')?'SHFE':'CFFEX',
       code,
       name: name + ' ' + code.slice(2),
       asset_type: 'future',
-      unit: '点',
+      unit: code.startsWith('AU')?'元/克':'点',
       currency: 'CNY',
       quantity_unit: '手',
       multiplier
@@ -118,7 +122,7 @@
         script.async = true;
         script.src = ROOT + 'var%20' + key + '=/' + SOURCES[kind] +
           '?symbol=' + encodeURIComponent(code) +
-          (kind === 'minutes' ? '&type=1' : '');
+          (kind === 'minutes' ? '&type=1' : kind==='quarter'?'&type=15':'');
 
         script.onload = function () {
           const data = window[key];
@@ -155,7 +159,7 @@
     return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  function parseMinutes(rows) {
+  function parseMinutes(rows,gold) {
     const map = new Map();
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
@@ -163,13 +167,18 @@
       if (!time) continue;
       map.set(time.iso, {
         ...time,
-        price: number(row.c),
+        open:number(row.o),high:number(row.h),low:number(row.l),price: number(row.c),
         volume: number(row.v),
         openInterest: number(row.p)
       });
     }
     const sorted = Array.from(map.values()).sort((a, b) => a.iso.localeCompare(b.iso));
     const day = sorted.length ? sorted[sorted.length - 1].date : null;
+    if(gold){
+      const start=sorted.findLastIndex(r=>r.minute==='21:01');
+      const session=start<0?[]:sorted.slice(start);
+      if(session.length&&!session.some(r=>r.minute==='15:00'&&r.date<day))return session;
+    }
     return sorted.filter(row => row.date === day);
   }
 
@@ -197,16 +206,18 @@
         jsonp('bars', inst.code, controller.signal)
       ]);
       const receivedMs = Date.now();
-      const recent = parseMinutes(minuteRows);
+      const gold=inst.exchange==='SHFE';
+      const recent = parseMinutes(minuteRows,gold);
       const bars = parseBars(dailyRows);
       const latest = recent.length ? recent[recent.length - 1] : null;
       if (!latest && !bars.length) throw new Error('该合约没有可用的源行情');
 
       const day = latest ? latest.date : bars[bars.length - 1].date;
-      const daily = bars.find(bar => bar.date === day) || null;
+      const evening=gold && latest?.minute >= "21:00";
+      const daily = !evening && bars.find(bar => bar.date === day) || null;
       let previous = null;
       for (const bar of bars) {
-        if (bar.date < day) previous = bar;
+        if (bar.date < day || (evening && bar.date===day)) previous = bar;
         else break;
       }
 
@@ -245,10 +256,16 @@
         }
       };
 
+      if(gold && recent[0]?.minute==='21:01'){
+        quote.stats.open=recent[0].open;
+        quote.stats.high=Math.max(...recent.map(r=>r.high));
+        quote.stats.low=Math.min(...recent.map(r=>r.low));
+        if(recent.every(r=>r.volume!==null))quote.stats.volume_lots=recent.reduce((n,r)=>n+r.volume,0);
+      }
       return {
         quote,
         minutes: recent.map(row => ({
-          minute: row.minute,
+          stamp:row.iso,minute: row.minute,
           price: row.price,
           volume: row.volume
         })),
@@ -260,5 +277,5 @@
     }
   }
 
-  window.CffexFeed = Object.freeze({ normalize, instrument, load });
+  window.CffexFeed = Object.freeze({ normalize, instrument, load, quarters:async(code,signal)=>(await jsonp("quarter",normalize(code),signal)).map(r=>({d:r.d,c:number(r.c)})) });
 })(window);

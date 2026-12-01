@@ -7,15 +7,19 @@
   const present = value => value !== null && value !== undefined && value !== "";
   const text = value => present(value) ? String(value) : "未提供";
   const number = value =>
-    typeof value === "number" && Number.isFinite(value)
-      ? String(value)
-      : "缺失";
+    typeof value === "number" && Number.isFinite(value) ? String(value) : "缺失";
   const symbolKey = q =>
-    q && typeof q.symbol === "string"
-      ? q.symbol.trim().toUpperCase()
-      : "";
+    q && typeof q.symbol === "string" ? q.symbol.trim().toUpperCase() : "";
   const validQuote = q =>
     q !== null && typeof q === "object" && !Array.isArray(q) && !!symbolKey(q);
+  const quoteKey = q =>
+    validQuote(q) ? String(q.instrument?.exchange || q.exchange || "") +
+      ":" + symbolKey(q) : "";
+  const DEFAULT_PERIOD = { sma: 5, ema: 12, rsi: 14 };
+  const INTENTS = new Set([
+    "price", "change", "amount_change", "volume", "interest",
+    "bid", "ask", "top", "book", "summary", "anomaly", "sma", "ema", "rsi"
+  ]);
 
   function isIndex(q) {
     return q.isIndex === true ||
@@ -30,7 +34,7 @@
   }
 
   function priceUnit(q) {
-    if (q.instrument?.unit) return q.instrument.unit;
+    if (q.instrument?.unit) return String(q.instrument.unit);
     if (present(q.price_unit)) return String(q.price_unit);
     if (isIndex(q) || /^(?:[A-Z]+[.:])?(IF|IH|IC|IM)\d{4}$/.test(symbolKey(q))) {
       return "点";
@@ -39,7 +43,6 @@
   }
 
   function field(q, name) {
-    // 原网页将统计字段放在 stats 中；也兼容同名顶层标准字段。
     if (own(q.stats, name)) return q.stats[name];
     return q.extensions?.[name] ?? q[name];
   }
@@ -49,10 +52,11 @@
   }
 
   function formatAnswer(q, intent) {
-    const lines = [
-      quoteHeading(q),
-      "源时间：" + text(q.source_time)
-    ];
+    if (own(DEFAULT_PERIOD, intent)) {
+      return indicatorAnswer(q, { intent }, q.analysisBars);
+    }
+
+    const lines = [quoteHeading(q), "源时间：" + text(q.source_time)];
     const unit = priceUnit(q);
 
     switch (intent) {
@@ -61,6 +65,9 @@
         break;
       case "change":
         lines.push("涨跌幅：" + number(field(q, "change_pct")) + "（%）");
+        break;
+      case "amount_change":
+        lines.push("涨跌额：" + number(field(q, "change")) + "（" + unit + "）");
         break;
       case "volume": {
         const lots = own(q.stats, "volume_lots") || own(q, "volume_lots");
@@ -77,18 +84,14 @@
             "（" + text(q.open_interest_unit || q.qty_unit || "手") + "）");
         }
         break;
-      case "rsi":
-        lines.push("RSI：" + number(q.rsi) + "（4 小时，收盘时间 " + text(q.rsi_time) + "）");
-        if (number(q.rsi) === "缺失") {
-          lines.push("已收盘的历史数据不足，或指标尚在加载。");
-        }
-        break;
-      default: {
+      case "bid":
+      case "ask":
+      case "top":
+      case "book": {
         if (isIndex(q)) {
           lines.push("指数没有可交易的买卖盘口。");
           break;
         }
-
         const depth = intent === "book" ? 5 : 1;
         const sides = intent === "bid" ? ["bids"]
           : intent === "ask" ? ["asks"] : ["bids", "asks"];
@@ -116,48 +119,126 @@
         } else {
           lines.push("缺失表示源未提供；0 仅表示源明确报零。");
         }
+        break;
       }
+      default:
+        throw new Error("不支持该查询，请询问价格、涨跌、盘口、持仓量或指标信息。");
     }
 
     return lines.join("\n");
   }
 
-  function parse(input) {
-    let value = String(input || "").trim();
+  function questionText(input) {
+    const value = String(input || "").trim();
     if (!value) throw new Error("请输入问题，例如“当前最新价”。");
     if (value.length > 160) throw new Error("问题过长，请简写证券和指标。");
+    return value;
+  }
 
-    value = value.replace(/\s+/g, "")
-      .replace(/^[，,。.!！?？]+|[，,。.!！?？]+$/g, "")
-      .replace(/^(?:请问|麻烦|请|帮我)(?:查询|查看|查一下|查|看看|看一下)?/, "")
-      .replace(/^(?:查询|查看|查一下|查|看看|看一下)/, "")
-      .replace(/(?:是多少|多少|怎么样|如何|是什么|的数值|数值|呢|吗)$/, "");
+  function questionPeriod(input) {
+    const value = input.replace(/\s+/g, "");
+    const patterns = [
+      /(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)[（(]([^()（）]+)[）)]/i,
+      /(?:SMA|EMA|RSI)(\d+(?:\.\d+)?)/i,
+      /(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)(?:周期为?|为)?(\d+(?:\.\d+)?)(?:日|天|期)?/i,
+      /(\d+(?:\.\d+)?)(?:日|天|期)(?:的)?(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)/i,
+      /(?:周期|参数)(?:为|是|=|：|:)?(\d+(?:\.\d+)?)/i
+    ];
+    const values = patterns.map(pattern => value.match(pattern))
+      .filter(Boolean).map(match => Number(match[1]));
+    if (!values.length) return undefined;
+    if (values.some(period => period !== values[0])) {
+      throw new Error("请只指定一个指标周期。");
+    }
+    return validatePeriod(values[0]);
+  }
 
-    value = value.replace(/(?:现在|目前|当前)?(?:多少钱|什么价|报多少)$/,"最新价").replace(/现在(?=的?最新价)/,"").replace(/有多少手$/,"");
-    const pattern = /五档盘口|五档|买一(?:和|及|、)?卖一|买一|卖一|最新价|涨跌幅|成交量|持仓量|RSI/gi;
+  function validatePeriod(value, intent) {
+    if (value === undefined || value === null || value === "") {
+      return DEFAULT_PERIOD[intent];
+    }
+    if ((typeof value !== "number" && typeof value !== "string") ||
+        (typeof value === "string" && !/^\d+$/.test(value.trim()))) {
+      throw new Error("日周期须为 2～60 的整数。");
+    }
+    const period = Number(value);
+    if (!Number.isInteger(period) || period < 2 || period > 60) {
+      throw new Error("日周期须为 2～60 的整数。");
+    }
+    return period;
+  }
+
+  function questionTimeframe(input) {
+    const compact = input.replace(/\s+/g, "");
+    if (/4(?:小时|小時)|4h|四小时|四小時/i.test(compact)) return "4h";
+    if (/\d+(?:分钟|分鐘|小时|小時)|\d+(?:m|h)\b|周线|月线/i.test(compact)) {
+      return "unsupported";
+    }
+    if (/日线|日级|日周期|每天|每日|\d+(?:日|天)|daily|1d/i.test(compact)) {
+      return "daily";
+    }
+    return undefined;
+  }
+
+  function parse(input) {
+    const original = questionText(input);
+    let value = original.replace(/\s+/g, "");
+    const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
     if (matches.length !== 1) {
-      throw new Error("每次只问一个指标：最新价、涨跌幅、五档或买一卖一、成交量、持仓量、RSI。");
+      throw new Error("每次请只问一个项目，例如最新价、盘口、摘要、异常、5日均线或14日RSI。");
     }
 
     const match = matches[0];
-    if (match.index + match[0].length !== value.length) {
-      throw new Error("请按“证券名称或完整代码 + 指标”提问，不支持预测、计算或交易指令。");
-    }
-
-    const target = value.slice(0, match.index).replace(/的$/, "");
     const word = match[0].toUpperCase();
-    const intent = word === "最新价" ? "price"
-      : word === "涨跌幅" ? "change"
+    const intent = /^(最新价格|最新价|价格|股价|多少钱|什么价)$/.test(word) ? "price"
+      : /^(涨跌幅|涨幅|跌幅)$/.test(word) ? "change"
+      : /^(涨跌额|涨跌)$/.test(word) ? "amount_change"
       : word === "成交量" ? "volume"
       : word === "持仓量" ? "interest"
-      : word === "RSI" ? "rsi"
       : word === "买一" ? "bid"
       : word === "卖一" ? "ask"
-      : word.startsWith("买一") ? "top"
-      : "book";
+      : /^买一/.test(word) ? "top"
+      : /^(五档盘口|五档|买卖盘口|盘口)$/.test(word) ? "book"
+      : /^(行情异常|异常|异动)$/.test(word) ? "anomaly"
+      : /^(行情摘要|摘要|概况|总结|行情概览)$/.test(word) ? "summary"
+      : /^(EMA|指数移动平均线|指数移动平均|指数均线)$/.test(word) ? "ema"
+      : /^(RSI|相对强弱指标)$/.test(word) ? "rsi"
+      : "sma";
 
-    return { target, intent };
+    const indicator = own(DEFAULT_PERIOD, intent);
+    const period = indicator ? questionPeriod(original) : undefined;
+    const timeframe = indicator ? questionTimeframe(original) : undefined;
+
+    let prefix = value.slice(0, match.index);
+    let suffix = value.slice(match.index + match[0].length);
+
+    if (indicator) {
+      const stripParameters = part => part
+        .replace(/[（(][^()（）]*[）)]/g, "")
+        .replace(/(?:周期|参数)(?:为|是|=|：|:)?\d+(?:\.\d+)?/g, "")
+        .replace(/(?:最近|近)?\d+(?:\.\d+)?(?:日|天|期|小时|小時|h|m)(?![A-Za-z])/gi, "")
+        .replace(/四小时|四小時|日线|日级|日周期|每日|每天|daily/gi, "");
+      prefix = stripParameters(prefix);
+      suffix = stripParameters(suffix);
+    }
+
+    const clean = part => part
+      .replace(/[，,。.!！?？：:]/g, "")
+      .replace(/^(?:请问|麻烦|请|帮我)(?:查询|查看|查一下|查|看看|看一下)?/, "")
+      .replace(/^(?:查询|查看|查一下|查|看看|看一下)/, "")
+      .replace(/(?:是多少|多少|怎么样|如何|是什么|的数值|数值|是多少手|有多少手|呢|吗)$/g, "")
+      .replace(/^(?:现在|目前)(?:的)?/, "")
+      .replace(/^的|的$/g, "")
+      .trim();
+
+    prefix = clean(prefix);
+    suffix = clean(suffix);
+    if (prefix && suffix) {
+      throw new Error("请按“证券名称或完整代码 + 查询项目”提问。");
+    }
+
+    return { target: prefix || suffix, intent, period, timeframe };
   }
 
   function refersToCurrent(target, q) {
@@ -167,8 +248,7 @@
     if (!validQuote(q)) return false;
 
     const aliases = [
-      q.name, q.short_name, q.shortName, q.abbr,
-      q.symbol, q.code
+      q.name, q.short_name, q.shortName, q.abbr, q.symbol, q.code
     ];
     if (Array.isArray(q.aliases)) aliases.push.apply(aliases, q.aliases);
 
@@ -190,7 +270,6 @@
       for (const key of ["text", "message", "summary", "description"]) {
         if (present(value[key])) return signalText(value[key], emptyMessage);
       }
-      // 不猜测 MarketSignals 的返回结构，也不丢弃其结果。
       try {
         return JSON.stringify(value) || emptyMessage;
       } catch (_) {
@@ -200,240 +279,378 @@
     return String(value);
   }
 
-  global.QuoteAssistant = {
-    mount: function (host, options) {
-      if (!host || typeof host.appendChild !== "function") {
-        throw new TypeError("host 必须是 DOM 容器。");
+  function barDate(value) {
+    if (!present(value)) throw new Error("已收盘日线缺少行情日期。");
+    let date;
+    if (typeof value === "number") {
+      const digits = String(value);
+      if (/^\d{8}$/.test(digits)) {
+        date = digits.slice(0, 4) + "-" + digits.slice(4, 6) + "-" + digits.slice(6);
+      } else {
+        const stamp = new Date(value < 1e12 ? value * 1000 : value);
+        if (!Number.isFinite(stamp.getTime())) throw new Error("日线行情日期无效。");
+        date = stamp.toISOString().slice(0, 10);
       }
-      if (!options || typeof options.getCurrent !== "function" ||
-          typeof options.lookup !== "function") {
-        throw new TypeError("必须提供 getCurrent 和 lookup 回调。");
-      }
+    } else {
+      const raw = String(value).trim();
+      const match = raw.match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})(?:$|[T\s])/);
+      if (!match) throw new Error("日线行情日期格式无效。");
+      date = match[1] + "-" + match[2] + "-" + match[3];
+    }
+    const stamp = new Date(date + "T00:00:00Z");
+    if (!Number.isFinite(stamp.getTime()) || stamp.toISOString().slice(0, 10) !== date) {
+      throw new Error("日线行情日期无效。");
+    }
+    return date;
+  }
 
-      const getCurrent = options.getCurrent;
-      const lookup = options.lookup;
-      const doc = host.ownerDocument;
-      const root = doc.createElement("section");
-      const id = "quote-assistant-" + (++nextId);
+  function dailySeries(bars) {
+    if (!Array.isArray(bars) || !bars.length) {
+      throw new Error("暂无已收盘日线，无法计算该指标。");
+    }
 
-      function element(tag, content) {
-        const node = doc.createElement(tag);
-        if (content !== undefined) node.textContent = content;
-        return node;
-      }
+    const byDate = new Map();
+    for (const bar of bars) {
+      if (!bar || typeof bar !== "object") throw new Error("已收盘日线数据格式无效。");
+      if (bar.closed === false || bar.isClosed === false ||
+          bar.confirmed === false || bar.complete === false ||
+          bar.is_closed === false || bar.isFinal === false) continue;
 
-      const title = element("h3", "行情助手");
-      title.id = id + "-title";
-      root.setAttribute("aria-labelledby", title.id);
-
-      const help = element("p",
-        "规则解析，不使用模型 API。例：平安银行最新价、SH000905涨跌幅、IF2612持仓量、贵州茅台五档盘口、当前品种RSI。");
-      help.id = id + "-help";
-
-      const form = element("form");
-      const label = element("label", "行情问题");
-      const input = element("input");
-      input.id = id + "-query";
-      input.type = "text";
-      input.maxLength = 160;
-      input.autocomplete = "off";
-      input.setAttribute("aria-describedby", help.id);
-      label.htmlFor = input.id;
-
-      const submit = element("button", "查询");
-      submit.type = "submit";
-      const clear = element("button", "清空");
-      clear.type = "button";
-
-      const status = element("p");
-      status.setAttribute("role", "status");
-      status.setAttribute("aria-live", "polite");
-      status.setAttribute("aria-atomic", "true");
-
-      function outputSection(heading) {
-        const box = element("section");
-        const h = element("h4", heading);
-        const output = element("div");
-        output.style.whiteSpace = "pre-wrap";
-        box.append(h, output);
-        return { box, output };
+      const frame = bar.timeframe ?? bar.interval ?? bar.period;
+      if (present(frame) && !/^(1d|d|day|daily|日|日线|日周期)$/i.test(String(frame))) {
+        throw new Error("仅支持已收盘日线，不能使用其他周期冒充日线。");
       }
 
-      const answer = outputSection("查询结果");
-      const summary = outputSection("当前行情摘要");
-      const anomaly = outputSection("已收盘 K 线异常提示");
-      const note = element("p", "仅展示行情与规则信号，不构成投资建议。");
+      // 同时支持对象柱和 [时间, 开, 高, 低, 收, ...] 柱。
+      const date = barDate(Array.isArray(bar) ? bar[0]
+        : bar.trading_date ?? bar.trade_date ?? bar.date ??
+          bar.close_time ?? bar.time ?? bar.timestamp);
+      const raw = Array.isArray(bar) ? bar[4] : bar.close ?? bar.close_price;
+      const close = typeof raw === "number" ? raw
+        : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
 
-      form.append(label, input, submit, clear);
-      root.append(title, help, form, status,
-        answer.box, summary.box, anomaly.box, note);
-      host.appendChild(root);
-
-      let requestVersion = 0;
-      let signalVersion = 0;
-      let observedKey = "";
-      let ready = false;
-
-      function clearAnswer() {
-        answer.output.textContent = "";
-        status.textContent = "";
-        root.removeAttribute("aria-busy");
+      if (!Number.isFinite(close)) {
+        throw new Error(date + " 的日线收盘价缺失或无效，无法计算。");
       }
+      if (byDate.has(date)) throw new Error(date + " 存在重复日线，无法确定真实收盘价。");
+      byDate.set(date, { date, close });
+    }
 
-      function observe(q) {
-        const key = symbolKey(q);
-        if (ready && key !== observedKey) {
-          requestVersion++;
-          signalVersion++;
-          clearAnswer();
-          summary.output.textContent = "";
-          anomaly.output.textContent = "";
-        }
-        observedKey = key;
-        ready = true;
+    const series = Array.from(byDate.values()).sort((a, b) =>
+      a.date.localeCompare(b.date));
+    if (!series.length) throw new Error("暂无已收盘日线，无法计算该指标。");
+    return series;
+  }
+
+  function mean(values) {
+    return values.reduce((sum, value) => sum + value / values.length, 0);
+  }
+
+  function calculate(series, intent, period) {
+    const values = series.map(bar => bar.close);
+    const required = intent === "rsi" ? period + 1 : period;
+    if (values.length < required) {
+      throw new Error(
+        intent.toUpperCase() + "（日线，" + period + "期）需要至少 " +
+        required + " 根已收盘日线，目前仅有 " + values.length + " 根。"
+      );
+    }
+    if (intent === "sma") return mean(values.slice(-period));
+
+    if (intent === "ema") {
+      let result = mean(values.slice(0, period));
+      const alpha = 2 / (period + 1);
+      for (let i = period; i < values.length; i++) {
+        result = alpha * values[i] + (1 - alpha) * result;
       }
+      return result;
+    }
 
-      function readCurrent() {
-        const q = getCurrent();
-        if (q !== null && !validQuote(q)) {
-          throw new Error("当前标准行情无效。");
-        }
-        observe(q);
-        return q;
+    let gain = 0;
+    let loss = 0;
+    for (let i = 1; i <= period; i++) {
+      const delta = values[i] - values[i - 1];
+      gain += Math.max(delta, 0) / period;
+      loss += Math.max(-delta, 0) / period;
+    }
+    for (let i = period + 1; i < values.length; i++) {
+      const delta = values[i] - values[i - 1];
+      gain = gain * (period - 1) / period + Math.max(delta, 0) / period;
+      loss = loss * (period - 1) / period + Math.max(-delta, 0) / period;
+    }
+    // 完全无涨跌时约定为 50；仅上涨为 100，仅下跌为 0。
+    return gain === 0 && loss === 0 ? 50
+      : loss === 0 ? 100
+      : 100 - 100 / (1 + gain / loss);
+  }
+
+  function indicatorAnswer(q, request, bars) {
+    const { intent, timeframe } = request;
+    const period = validatePeriod(request.period, intent);
+    if (intent === "rsi" && (!timeframe || timeframe === "4h")){
+      const points = q.instrument?.exchange === "SHFE" ? q.fourHours || [] :
+        dailySeries(bars).map(b=>({stamp:b.date+'T15:00:00+08:00',close:b.close}));
+      const r=global.MarketSignals.evaluateCompleted(points,period);
+      if(r.value===null)throw Error("完整的 4 小时线不足，暂时无法计算。");
+      return quoteHeading(q)+"\n4 小时 RSI（"+period+"） "+r.value.toFixed(2)+"\n收盘时间 "+r.barTime;
+    }
+    if(timeframe && timeframe !== "daily")throw Error("均线支持已收盘日线；RSI 支持日线或 4 小时线。");
+    const series = dailySeries(bars);
+    const value = calculate(series, intent, period);
+    if (!Number.isFinite(value)) throw new Error("指标计算结果无效，请检查日线数据。");
+
+    const last = series[series.length - 1];
+    const method = intent === "sma" ? "最近" + period + "根日线收盘价均值"
+      : intent === "ema" ? "前" + period + "根收盘价的SMA作种子，再指数平滑"
+      : "Wilder平滑；连续无涨跌时记为50";
+    return [
+      quoteHeading(q),
+      "行情日期：" + last.date + "（最后一根已收盘日线）",
+      intent.toUpperCase() + "：" + String(Number(value.toFixed(6))) +
+        "（日线，" + period + "期，单位：" +
+        (intent === "rsi" ? "无量纲，范围0～100" : priceUnit(q)) + "）",
+      "计算：" + method + "。",
+      "数据范围：" + series[0].date + "～" + last.date +
+        "，共" + series.length + "根已收盘日线。"
+    ].join("\n");
+  }
+
+  function normalizeIntent(data, input) {
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        typeof data.intent !== "string" || !INTENTS.has(data.intent.toLowerCase())) {
+      throw new Error("AI未返回有效查询意图，请改用明确的证券名称和查询项目。");
+    }
+    if (present(data.target) && typeof data.target !== "string") {
+      throw new Error("AI返回的查询标的格式无效。");
+    }
+
+    const intent = data.intent.toLowerCase();
+    const target = (data.target || "").trim();
+    if (target.length > 160) throw new Error("AI返回的查询标的过长。");
+    const request = { intent, target };
+    if (own(DEFAULT_PERIOD, intent)) {
+      const explicitPeriod = questionPeriod(input);
+      request.period = validatePeriod(
+        explicitPeriod === undefined ? data.period : explicitPeriod, intent
+      );
+      // 周期类型以用户原文为准，不能由AI将4小时改成日线。
+      request.timeframe = questionTimeframe(input);
+    }
+    return request;
+  }
+
+  function isLocal() {
+    const hostname = global.location?.hostname || "";
+    return /^(localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i.test(hostname);
+  }
+
+  async function resolveIntent(input, q, signal) {
+    if (!isLocal() || typeof global.fetch !== "function") return parse(input);
+
+    const params={method:"POST",headers:{"Content-Type":"application/json"},
+      signal,body:JSON.stringify({question:input,current:q?.symbol || ""})};
+    let response=await fetch("/api/ai/intent",params);
+    if(response.status===502 && !signal.aborted)response=await fetch("/api/ai/intent",params);
+    if(!response.ok)throw Error("易方达 AI 暂时无法处理这个问题，请稍后重试。");
+    const data=await response.json();
+    if(data.intent==="unsupported")throw Error("请每次查询一个品种的一项行情或指标。");
+    return normalizeIntent(data, input);
+  }
+
+  function snapshotQuote(q) {
+    if (!validQuote(q)) return null;
+    return {
+      ...q,
+      instrument: q.instrument ? { ...q.instrument } : undefined,
+      stats: q.stats ? { ...q.stats } : undefined,
+      extensions: q.extensions ? { ...q.extensions } : undefined,
+      bids: Array.isArray(q.bids) ? q.bids.map(level => level && { ...level }) : q.bids,
+      asks: Array.isArray(q.asks) ? q.asks.map(level => level && { ...level }) : q.asks,
+      analysisBars: copyBars(q.analysisBars)
+    };
+  }
+
+  function copyBars(bars) {
+    return Array.isArray(bars)
+      ? bars.map(bar => Array.isArray(bar) ? bar.slice()
+        : bar && typeof bar === "object" ? { ...bar } : bar)
+      : undefined;
+  }
+
+  function mount(host, options = {}) {
+    if (!host || typeof host.replaceChildren !== "function") {
+      throw new TypeError("QuoteAssistant.mount需要有效的DOM容器。");
+    }
+    const doc = host.ownerDocument;
+    const id = "quote-assistant-" + (++nextId);
+    const section = doc.createElement("section");
+    const heading = doc.createElement("h2");
+    const help = doc.createElement("p");
+    const form = doc.createElement("form");
+    const input = doc.createElement("input");
+    const button = doc.createElement("button");
+    const answer = doc.createElement("div");
+
+    section.className = "quote-assistant";
+    heading.textContent = "行情助手";
+    help.id = id + "-help";
+    help.textContent = "可询问价格、涨跌、盘口、持仓量或指标信息。";
+    input.type = "text";
+    input.name = "question";
+    input.maxLength = 160;
+    input.autocomplete = "off";
+    input.placeholder = "请输入问题";
+    input.setAttribute("aria-label", "行情问题");
+    input.setAttribute("aria-describedby", help.id);
+    button.type = "submit";
+    button.textContent = "提问";
+    answer.className = "quote-assistant-answer";
+    answer.style.whiteSpace = "pre-wrap";
+    answer.setAttribute("aria-live", "polite");
+    answer.hidden = true;
+
+    const clear=doc.createElement("button");
+    clear.type="button";clear.textContent="清空";
+    clear.onclick=()=>{cancel();clearAnswer();input.value="";input.focus();};
+    input.oninput=()=>{cancel();clearAnswer();};
+    form.append(input, button, clear);
+    section.append(heading, help, form, answer);
+    host.replaceChildren(section);
+
+    let current = null;
+    let previous = null;
+    let closedBars;
+    let revision = 0;
+    let controller = null;
+
+    function getCurrent() {
+      const value = typeof options.getCurrent === "function"
+        ? options.getCurrent() : current;
+      return validQuote(value) ? value : null;
+    }
+
+    function cancel() {
+      revision++;
+      if (controller) controller.abort();
+      controller = null;
+      form.removeAttribute("aria-busy");
+    }
+
+    function clearAnswer() {
+      answer.textContent = "";
+      answer.hidden = true;
+    }
+
+    function display(value) {
+      answer.textContent = value;
+      answer.hidden = false;
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      cancel();
+      const token = revision;
+      controller = new AbortController();
+      const activeController = controller;
+      let selectionKey;
+
+      function stillCurrent() {
+        return token === revision && !activeController.signal.aborted &&
+          quoteKey(getCurrent()) === selectionKey;
       }
-
-      function reset() {
-        requestVersion++;
-        signalVersion++;
-        ready = false;
-        observedKey = "";
-        input.value = "";
-        clearAnswer();
-        summary.output.textContent = "";
-        anomaly.output.textContent = "";
-      }
-
-      function update(q, previous, closedBars) {
-        if (q != null && !validQuote(q)) {
-          requestVersion++;
-          signalVersion++;
-          clearAnswer();
-          summary.output.textContent = "当前标准行情无效。";
-          anomaly.output.textContent = "";
-          return;
-        }
-
-        observe(q || null);
-        const version = ++signalVersion;
-        const heading = q ? quoteHeading(q) + "\n源时间：" + text(q.source_time) + "\n" : "";
-        const signals = global.MarketSignals;
-
-        summary.output.textContent = q ? heading + "正在生成摘要…" : "暂无当前行情。";
-        anomaly.output.textContent = "";
-
-        if (!signals) {
-          if (q) summary.output.textContent = heading + "MarketSignals 未加载，摘要不可用。";
-          anomaly.output.textContent = "MarketSignals 未加载，异常提示不可用。";
-          return;
-        }
-
-        function run(method, args, output, prefix, empty) {
-          if (typeof signals[method] !== "function") {
-            output.textContent = prefix + "MarketSignals." + method + " 不可用。";
-            return;
-          }
-          Promise.resolve().then(() => {
-            if (version !== signalVersion) return undefined;
-            return signals[method].apply(signals, args);
-          }).then(result => {
-            if (version !== signalVersion) return;
-            output.textContent = prefix + signalText(result, empty);
-          }).catch(() => {
-            if (version === signalVersion) {
-              output.textContent = prefix + "信号生成失败，不能据此判断行情。";
-            }
-          });
-        }
-
-        if (q) {
-          run("describe", [q, previous], summary.output, heading, "摘要未返回可展示结果。");
-        }
-        if (Array.isArray(closedBars)) {
-          run("anomaly", [closedBars], anomaly.output,
-            heading + "依据：已收盘的 4H 行情。\n",
-            "未返回异常提示；不代表行情无风险。");
-        } else {
-          anomaly.output.textContent = heading + "未提供已收盘 K 线，无法检查异常。";
-        }
-      }
-
-      form.addEventListener("submit", async function (event) {
-        event.preventDefault();
-        let version = ++requestVersion;
-
-        clearAnswer();
-        try {
-          const parsed = parse(input.value);
-          // 六位裸码不推断市场；000905 必须明确写 SH000905 等完整代码。
-          if (/^(000905|000001)$/.test(parsed.target)) {
-            throw new Error("请指定完整市场代码，例如 SH000905；不根据裸码猜测证券。");
-          }
-
-          const current = readCurrent();
-          version = ++requestVersion;
-          const startKey = symbolKey(current);
-          const useCurrent = refersToCurrent(parsed.target, current);
-
-          if (useCurrent && !current) {
-            throw new Error("暂无当前证券，请输入证券名称或完整市场代码。");
-          }
-
-          status.textContent = "查询中…（规则解析）";
-          root.setAttribute("aria-busy", "true");
-
-          const q = useCurrent ? current : await lookup(parsed.target);
-          if (version !== requestVersion) return;
-
-          // 即使宿主尚未调用 update，也再次经回调核对当前品种。
-          const latest = readCurrent();
-          if (version !== requestVersion || symbolKey(latest) !== startKey) return;
-          if (!validQuote(q)) throw new Error("查询未返回有效的标准行情。");
-
-          answer.output.textContent = formatAnswer(useCurrent ? latest : q, parsed.intent);
-          status.textContent = "查询完成（规则解析）。";
-        } catch (error) {
-          if (version !== requestVersion) return;
-          answer.output.textContent = "";
-          status.textContent = error instanceof Error && error.message
-            ? error.message
-            : "查询失败，请检查证券名称或完整市场代码后重试。";
-        } finally {
-          if (version === requestVersion) root.removeAttribute("aria-busy");
-        }
-      });
-
-      // 修改问题后，之前尚未完成的查询不得回填。
-      input.addEventListener("input", function () {
-        requestVersion++;
-        clearAnswer();
-      });
-      clear.addEventListener("click", function () {
-        reset();
-        input.focus();
-      });
 
       try {
-        const initial = readCurrent();
-        summary.output.textContent = initial
-          ? quoteHeading(initial) + "\n源时间：" + text(initial.source_time) +
-            "\n等待 update 提供摘要上下文。"
-          : "暂无当前行情。";
-      } catch (error) {
-        status.textContent = error instanceof Error
-          ? error.message : "当前行情读取失败。";
-      }
+        const question = questionText(input.value);
+        const selected = snapshotQuote(getCurrent());
+        selectionKey = quoteKey(selected);
+        const selectedIsUpdated = selectionKey === quoteKey(current);
+        const bars = selectedIsUpdated ? copyBars(closedBars) : undefined;
+        const prev = selectedIsUpdated ? snapshotQuote(previous) : null;
 
-      return { update, reset };
-    }
+        display("正在查询…");
+        form.setAttribute("aria-busy", "true");
+        const request = await resolveIntent(question, selected, activeController.signal);
+        if (!stillCurrent()) return;
+
+        const useCurrent = refersToCurrent(request.target, selected);
+        let q = selected;
+        if (!useCurrent) {
+          if (typeof options.lookup !== "function") {
+            throw new Error("当前页面未提供其他品种查询能力。");
+          }
+          q = snapshotQuote(await options.lookup(request.target));
+          if (!stillCurrent()) return;
+          if (!validQuote(q)) throw new Error("未找到该品种，请使用证券名称或完整代码。");
+        }
+        if (!validQuote(q)) throw new Error("当前尚无可查询行情，请先选择一个标的。");
+
+        let result;
+        const analysisBars = useCurrent ? bars : q.analysisBars;
+        if (own(DEFAULT_PERIOD, request.intent)) {
+          result = indicatorAnswer(q, request, analysisBars);
+        } else if (request.intent === "summary" || request.intent === "anomaly") {
+          const method = request.intent === "summary" ? "describe" : "anomaly";
+          const signals = global.MarketSignals;
+          if (!signals || typeof signals[method] !== "function") {
+            throw new Error(request.intent === "summary"
+              ? "当前页面未提供行情摘要能力。" : "当前页面未提供异常分析能力。");
+          }
+          const value = method==="describe" ? signals.describe(q,useCurrent ? prev : null) : signals.anomaly(analysisBars);
+          if (!stillCurrent()) return;
+          result = [
+            quoteHeading(q),
+            "源时间：" + text(q.source_time),
+            signalText(value, request.intent === "summary"
+              ? "暂无可用摘要。" : "未发现可报告的异常。")
+          ].join("\n");
+        } else {
+          result = formatAnswer(q, request.intent);
+        }
+
+        if (stillCurrent()) display(result);
+      } catch (error) {
+        if (token === revision && !activeController.signal.aborted &&
+            (selectionKey === undefined || quoteKey(getCurrent()) === selectionKey)) {
+          display(error instanceof Error ? error.message : "查询失败，请重试。");
+        }
+      } finally {
+        if (token === revision) {
+          form.removeAttribute("aria-busy");
+          controller = null;
+        }
+      }
+    });
+
+    current = snapshotQuote(getCurrent());
+
+    return {
+      update(q, prev, bars) {
+        const next = snapshotQuote(q);
+        if (quoteKey(next) !== quoteKey(current)) {
+          cancel();
+          clearAnswer();
+        }
+        current = next;
+        previous = snapshotQuote(prev);
+        // 当前品种只使用update明确传入的已收盘日线。
+        closedBars = copyBars(bars);
+      },
+      reset() {
+        cancel();
+        current = null;
+        previous = null;
+        closedBars = undefined;
+        input.value = "";
+        clearAnswer();
+      }
+    };
+  }
+
+  // 公开模式无需AI；parse可独立使用，指标答案也始终由本地真实日线计算。
+  global.QuoteAssistant = {
+    mount,
+    parse,
+    formatAnswer,
+    indicatorAnswer
   };
-})(window);
+})(typeof window !== "undefined" ? window : globalThis);

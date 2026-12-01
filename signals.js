@@ -184,6 +184,10 @@
       return dateStart(bar.date) + 15 * 3600000 - BEIJING_OFFSET <= asOf;
     });
 
+    return evaluateCompleted(completed,period);
+  }
+
+  function evaluateCompleted(completed,period){
     var values = rsiSeries(completed.map(function (bar) {
       return bar.close;
     }), period);
@@ -198,14 +202,14 @@
       if (previous < 70 && current >= 70) {
         signals.push({
           side: "overbought",
-          time: closeTime(completed[i].date),
+          time: completed[i].stamp || closeTime(completed[i].date),
           value: current,
           previous: previous
         });
       } else if (previous > 30 && current <= 30) {
         signals.push({
           side: "oversold",
-          time: closeTime(completed[i].date),
+          time: completed[i].stamp || closeTime(completed[i].date),
           value: current,
           previous: previous
         });
@@ -222,7 +226,7 @@
       zone: value === null ? "warming" :
         value >= 70 ? "overbought" :
         value <= 30 ? "oversold" : "neutral",
-      barTime: count ? closeTime(completed[count - 1].date) : null,
+      barTime: count ? (completed[count - 1].stamp || closeTime(completed[count - 1].date)) : null,
       signals: signals,
       count: count
     };
@@ -497,7 +501,7 @@
 
   root.MarketSignals = {
     rsiSeries: rsiSeries,
-    evaluate: evaluate,
+    evaluate: evaluate, evaluateCompleted,
     describe: describe,
     anomaly: anomaly
   };
