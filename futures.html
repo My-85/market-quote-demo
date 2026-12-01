@@ -216,7 +216,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 </form>
 
 </div>
-<p id="input-help" class="muted input-help">中金所股指期货和上期所黄金。输入月份合约，例如 IF2612 或 AU2702。</p>
+<p id="input-help" class="muted input-help">可输入国内期货品种名或月份合约，例如沪金、AU2702、豆粕。</p>
 <div class="recent">
 <div class="section-head"><h2>最近访问合约</h2></div>
 <table aria-label="最近访问合约，最多显示三条">
@@ -237,7 +237,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <div class="quote-price">
 <div class="ticker-field"><small id="latest-label">最新分钟收盘（点）</small><span id="last-price" class="price">—</span>
 </div><div class="ticker-field"><small id="change-label">较昨收（点）</small><span id="q-change" class="change flat" aria-label="涨跌额">—</span>
-</div><div class="ticker-field"><small>较昨收涨跌幅</small><span id="q-pct" class="change flat" aria-label="涨跌幅">—</span>
+</div><div class="ticker-field"><small>涨跌幅</small><span id="q-pct" class="change flat" aria-label="涨跌幅">—</span>
 </div><div class="source">行情时间（北京） <span id="source-time">—</span></div>
 </div>
 </div>
@@ -351,18 +351,22 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <p id="history-note" class="muted small" role="status">尚未查询。</p>
 </section>
 </main>
-<script src="tencent.js?v=markets-dec01"></script>
+<script src="tencent.js?v=markets-universe-1"></script>
 <script src="chart-cursor.js"></script>
 <script src="candles.js?v=market-cursor-2"></script>
 <script src="intraday.js?v=market-cursor-3"></script>
 <script src="gold-bars.js"></script>
-<script src="cffex.js?v=markets-dec01"></script>
-<script src="quote-hub.js?v=markets-dec01"></script>
-<script src="signals.js?v=markets-dec01"></script>
-<script src="quote-assistant.js?v=markets-dec01"></script>
-<script src="market-tools.js?v=markets-dec01"></script>
+<script src="cffex.js?v=markets-universe-1"></script>
+<script src="quote-hub.js?v=markets-universe-1"></script>
+<script src="signals.js?v=markets-universe-1"></script>
+<script src="daily-cci.js"></script>
+<script src="domestic-futures.js"></script>
+<script src="quote-assistant.js?v=markets-universe-1"></script>
+<script src="market-tools.js?v=markets-universe-1"></script>
 <script src="gold-chart.js"></script>
-<script src="futures-board.js"></script>
-<script src="market.js?v=market-dec01"></script>
+<script src="futures-universe-view.js"></script>
+<script src="futures-treemap.js"></script>
+<script src="futures-board.js?v=universe-1"></script>
+<script src="market.js?v=market-universe-1"></script>
 </body>
 </html>

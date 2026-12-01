@@ -15,10 +15,10 @@
   const quoteKey = q =>
     validQuote(q) ? String(q.instrument?.exchange || q.exchange || "") +
       ":" + symbolKey(q) : "";
-  const DEFAULT_PERIOD = { sma: 5, ema: 12, rsi: 14 };
+  const DEFAULT_PERIOD = { sma: 5, ema: 12, rsi: 14, cci:20 };
   const INTENTS = new Set([
     "price", "change", "amount_change", "volume", "interest",
-    "bid", "ask", "top", "book", "summary", "anomaly", "sma", "ema", "rsi"
+    "bid", "ask", "top", "book", "summary", "anomaly", "sma", "ema", "rsi","cci"
   ]);
 
   function isIndex(q) {
@@ -28,7 +28,7 @@
   }
 
   function isFuture(q) {
-    return q.isFuture === true || q.isFutures === true ||
+    return q.instrument?.asset_type === "future" || q.isFuture === true || q.isFutures === true ||
       /^(future|futures|期货)$/i.test(q.asset_type || q.type || q.instrument_type || "") ||
       /^(?:[A-Z]+[.:])?[A-Z]{1,3}\d{3,4}$/.test(symbolKey(q));
   }
@@ -138,10 +138,10 @@
   function questionPeriod(input) {
     const value = input.replace(/\s+/g, "");
     const patterns = [
-      /(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)[（(]([^()（）]+)[）)]/i,
-      /(?:SMA|EMA|RSI)(\d+(?:\.\d+)?)/i,
-      /(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)(?:周期为?|为)?(\d+(?:\.\d+)?)(?:日|天|期)?/i,
-      /(\d+(?:\.\d+)?)(?:日|天|期)(?:的)?(?:SMA|EMA|RSI|均线|移动平均线|相对强弱指标)/i,
+      /(?:CCI|SMA|EMA|RSI|均线|移动平均线|相对强弱指标)[（(]([^()（）]+)[）)]/i,
+      /(?:CCI|SMA|EMA|RSI)(\d+(?:\.\d+)?)/i,
+      /(?:CCI|SMA|EMA|RSI|均线|移动平均线|相对强弱指标)(?:周期为?|为)?(\d+(?:\.\d+)?)(?:日|天|期)?/i,
+      /(\d+(?:\.\d+)?)(?:日|天|期)(?:的)?(?:CCI|SMA|EMA|RSI|均线|移动平均线|相对强弱指标)/i,
       /(?:周期|参数)(?:为|是|=|：|:)?(\d+(?:\.\d+)?)/i
     ];
     const values = patterns.map(pattern => value.match(pattern))
@@ -181,9 +181,9 @@
   }
 
   function parse(input) {
-    const original = questionText(input);
+    const original = questionText(input).replace(/帮我计算一下|日线级别的|目前多少/g,"");
     let value = original.replace(/\s+/g, "");
-    const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|SMA|EMA|RSI|均线/gi;
+    const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|CCI|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
     if (matches.length !== 1) {
       throw new Error("每次请只问一个项目，例如最新价、盘口、摘要、异常、5日均线或14日RSI。");
@@ -204,7 +204,7 @@
       : /^(行情摘要|摘要|概况|总结|行情概览)$/.test(word) ? "summary"
       : /^(EMA|指数移动平均线|指数移动平均|指数均线)$/.test(word) ? "ema"
       : /^(RSI|相对强弱指标)$/.test(word) ? "rsi"
-      : "sma";
+      : word==="CCI"?"cci":"sma";
 
     const indicator = own(DEFAULT_PERIOD, intent);
     const period = indicator ? questionPeriod(original) : undefined;
@@ -387,6 +387,7 @@
   function indicatorAnswer(q, request, bars) {
     const { intent, timeframe } = request;
     const period = validatePeriod(request.period, intent);
+    if(q.source==="eastmoney-futures" && intent==="rsi" && timeframe!=="daily")return quoteHeading(q)+"\n该合约支持日线 RSI，请指定日线。";
     if (intent === "rsi" && (!timeframe || timeframe === "4h")){
       const points = q.instrument?.exchange === "SHFE" ? q.fourHours || [] :
         dailySeries(bars).map(b=>({stamp:b.date+'T15:00:00+08:00',close:b.close}));
@@ -395,6 +396,17 @@
       return quoteHeading(q)+"\n4 小时 RSI（"+period+"） "+r.value.toFixed(2)+"\n收盘时间 "+r.barTime;
     }
     if(timeframe && timeframe !== "daily")throw Error("均线支持已收盘日线；RSI 支持日线或 4 小时线。");
+    if(intent==="cci"){
+      const result=global.dailyCCI(bars,period);
+      const details=[quoteHeading(q),"已收盘日线 CCI（"+period+"） "+result.value.toFixed(2)+" · "+result.date];
+      const day=q.source_time?.slice(0,10),clock=q.source_time?.slice(11,16);
+      if(day>result.date && clock>="09:00" && clock<"15:00" &&
+         [q.stats?.high,q.stats?.low,q.last_price].every(n=>typeof n==="number"&&n>0)){
+        const partial=global.dailyCCI([...bars,{date:day,high:q.stats.high,low:q.stats.low,close:q.last_price}],period);
+        details.splice(1,0,"盘中日线 CCI（"+period+"） "+partial.value.toFixed(2)+" · "+q.source_time.slice(0,19).replace("T"," ")+" 北京时间，尚未收盘");
+      }
+      return details.join("\n");
+    }
     const series = dailySeries(bars);
     const value = calculate(series, intent, period);
     if (!Number.isFinite(value)) throw new Error("指标计算结果无效，请检查日线数据。");
@@ -453,8 +465,8 @@
     if(response.status===502 && !signal.aborted)response=await fetch("/api/ai/intent",params);
     if(!response.ok)throw Error("易方达 AI 暂时无法处理这个问题，请稍后重试。");
     const data=await response.json();
-    if(data.intent==="unsupported")throw Error("请每次查询一个品种的一项行情或指标。");
-    return normalizeIntent(data, input);
+    if(data.intent==="unsupported")throw Error("易方达 AI 未能映射这个问题。可查询价格、持仓量、日线 CCI、均线、RSI、摘要或异常。");
+    return {...normalizeIntent(data,input),model:data.model};
   }
 
   function snapshotQuote(q) {
@@ -607,7 +619,7 @@
           result = formatAnswer(q, request.intent);
         }
 
-        if (stillCurrent()) display(result);
+        if (stillCurrent()) display(result+(request.model?"\n意图识别：易方达 AI · "+request.model:""));
       } catch (error) {
         if (token === revision && !activeController.signal.aborted &&
             (selectionKey === undefined || quoteKey(getCurrent()) === selectionKey)) {

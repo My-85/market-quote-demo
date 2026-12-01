@@ -38,6 +38,7 @@ window.QuoteHub = (() => {
   function numericLevel(l){return {price:l.price==null?null:Number(l.price),qty:l.qty==null?null:Number(l.qty)}}
   const goldHistory = new Map();
   async function snapshot(id,signal){
+    if(id.startsWith('EM.'))return DomesticFutures.snapshot(id);
     const item=local?{quote:await localJSON('/api/quote/'+encodeURIComponent(id),signal)}:await source(id).load(id,signal);
     if(!item.quote?.source_time)throw Error('行情源暂无带时间的报价');
     item.quote=normalize(item.quote);
@@ -56,6 +57,7 @@ window.QuoteHub = (() => {
     data.set(id,item);names.set(item.quote.name,id);return item.quote;
   }
   async function history(id,stamp,kind,signal){
+    if(id.startsWith('EM.'))return DomesticFutures.history(id,kind,signal);
     if(local)return localJSON('/api/'+kind+'/'+encodeURIComponent(id)+'?asof='+encodeURIComponent(stamp),signal);
     return source(id).history(id,stamp,kind,signal);
   }
