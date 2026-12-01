@@ -404,7 +404,9 @@
       const result=global.dailyCCI(bars,period);
       const details=[quoteHeading(q),"已收盘日线 CCI（"+period+"） "+result.value.toFixed(2)+" · "+result.date];
       const day=q.source_time?.slice(0,10),clock=q.source_time?.slice(11,16);
-      if(day>result.date && clock>="09:00" && clock<"15:00" &&
+      const previous=new Date(day+"T12:00:00Z");
+      do{previous.setUTCDate(previous.getUTCDate()-1);}while([0,6].includes(previous.getUTCDay()));
+      if((!q.archivedDaily || result.date===previous.toISOString().slice(0,10)) && day>result.date && clock>="09:00" && clock<"15:00" &&
          [q.stats?.high,q.stats?.low,q.last_price].every(n=>typeof n==="number"&&n>0)){
         const partial=global.dailyCCI([...bars,{date:day,high:q.stats.high,low:q.stats.low,close:q.last_price}],period);
         details.splice(1,0,"盘中日线 CCI（"+period+"） "+partial.value.toFixed(2)+" · "+q.source_time.slice(0,19).replace("T"," ")+" 北京时间，尚未收盘");

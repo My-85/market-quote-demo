@@ -59,7 +59,22 @@ window.QuoteHub = (() => {
   async function history(id,stamp,kind,signal){
     if(id.startsWith('EM.'))return DomesticFutures.history(id,kind,signal);
     if(local)return localJSON('/api/'+kind+'/'+encodeURIComponent(id)+'?asof='+encodeURIComponent(stamp),signal);
-    return source(id).history(id,stamp,kind,signal);
+    if(kind!=='candles'||!/^(sh|sz|bj)\d{6}$/.test(id))return source(id).history(id,stamp,kind,signal);
+    try {
+      return await source(id).history(id,stamp,kind,signal);
+    } catch(error) {
+      if(signal?.aborted)throw error;
+      try {
+        const secid=(id.startsWith('sh')?'1.':'0.')+id.slice(2);
+        const result=await DomesticFutures.history(secid,'candles',signal?AbortSignal.any([signal,AbortSignal.timeout(6500)]):AbortSignal.timeout(6500));
+        const bars=result.bars.filter(b=>b.date<=stamp.slice(0,10)&&b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close));
+        if(!bars.length)throw Error('暂无可用日线');
+        return {bars};
+      }catch(error){
+        if(signal?.aborted)throw error;
+        return QuoteLookup.archivedDaily(id,stamp,signal);
+      }
+    }
   }
   function frontContract(){
     const now=new Date(Date.now()+8*3600000);

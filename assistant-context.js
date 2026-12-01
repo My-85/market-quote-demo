@@ -44,8 +44,21 @@ window.QuoteLookup = (() => {
       return DomesticFutures.snapshot(id);
     const q=await QuoteHub.snapshot(id,signal);
     if(!['sma','ema','rsi','cci','anomaly'].includes(request.intent))return q;
-    const {bars}=await QuoteHub.history(id,q.source_time,'candles',signal);
-    return {...q,analysisBars:bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19))};
+    const {bars,warning}=await QuoteHub.history(id,q.source_time,'candles',signal);
+    return {...q,archivedDaily:Boolean(warning),analysisBars:bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19))};
   }
-  return {lookup};
+  async function archivedDaily(id,stamp,signal){
+    const stock=(await stocks()).find(row=>row[0]===id);
+    if(!stock)throw Error('缺少该证券的历史日线。');
+    const res=await fetch('./preview/'+encodeURIComponent(stock[2])+'.json',{signal});
+    if(!res.ok)throw Error('暂时无法读取历史日线。');
+    const pack=await res.json(),values=pack.stocks[id]||[],bars=[];
+    for(let i=0;i<values.length;i+=5){
+      const date=pack.dates[values[i]];
+      if(date<=stamp.slice(0,10))bars.push({date,open:values[i+1],high:values[i+2],low:values[i+3],close:values[i+4]});
+    }
+    if(!bars.length)throw Error('该证券缺少可用日线。');
+    return {bars,warning:'采用已存日线，截至 '+bars.at(-1).date};
+  }
+  return {lookup,archivedDaily};
 })();
