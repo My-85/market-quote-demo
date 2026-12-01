@@ -15,10 +15,10 @@
   const quoteKey = q =>
     validQuote(q) ? String(q.instrument?.exchange || q.exchange || "") +
       ":" + symbolKey(q) : "";
-  const DEFAULT_PERIOD = { sma: 5, ema: 12, rsi: 14, cci:20 };
+  const DEFAULT_PERIOD = { sma: 5, ema: 12, rsi: 14, cci:20, macd:12 };
   const INTENTS = new Set([
     "price", "change", "amount_change", "volume", "interest",
-    "bid", "ask", "top", "book", "summary", "anomaly", "sma", "ema", "rsi","cci"
+    "bid", "ask", "top", "book", "summary", "anomaly", "sma", "ema", "rsi","cci","macd"
   ]);
 
   function isIndex(q) {
@@ -173,6 +173,10 @@
 
   function questionTimeframe(input) {
     const compact = input.replace(/\s+/g, "");
+    const minutes=compact.match(/(\d+)(?:分钟|分鐘|min|m\b)/i);
+    if(minutes)return ["5","15","30","60"].includes(minutes[1])?minutes[1]+"m":"unsupported";
+    if(/周线|周K|周周期/i.test(compact))return "weekly";
+    if(/月线|月K|月周期/i.test(compact))return "monthly";
     if (/4(?:小时|小時)|4h|四小时|四小時/i.test(compact)) return "4h";
     if (/\d+(?:分钟|分鐘|小时|小時)|\d+(?:m|h)\b|周线|月线/i.test(compact)) {
       return "unsupported";
@@ -183,13 +187,20 @@
     return undefined;
   }
 
+  function indicatorQuestion(input) {
+    const params=input.match(/MACD\s*[(（]([^()（）]+)[)）]/i);
+    if(params && params[1].replace(/\s+/g,"").replace(/[，、]/g,",")!=="12,26,9")throw Error("MACD 当前支持参数（12,26,9）。");
+    const main=questionText(input).split(/(?:[，,。？?\s]*(?:以及|并且|另外|并|和)?\s*(?:现在|当前)?(?:是否(?:可以|适合|能)?|能否|能不能|可不可以|可以)(?:考虑)?(?:入场|进场|开仓|触发)?(?:做多|买入|开多))/)[0];
+    return main.trim() || questionText(input);
+  }
+
   function parse(input) {
-    const original = questionText(input).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
+    const original = indicatorQuestion(input).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
     let value = original.replace(/\s+/g, "").replace(/(五档盘口|买一|卖一)(?:的)?(?:报价|价格)/g,"$1").replace(/未平仓量/g,"持仓量");
-    const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|CCI|SMA|EMA|RSI|均线/gi;
+    const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|MACD|CCI|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
     if (matches.length !== 1) {
-      throw new Error("每次请只问一个项目，例如最新价、盘口、摘要、异常、5日均线或14日RSI。");
+      throw new Error("请写明品种、周期和指标，例如「沪金日线 MACD 是否触发做多信号」。");
     }
 
     const match = matches[0];
@@ -207,7 +218,7 @@
       : /^(行情摘要|摘要|概况|总结|行情概览)$/.test(word) ? "summary"
       : /^(EMA|指数移动平均线|指数移动平均|指数均线)$/.test(word) ? "ema"
       : /^(RSI|相对强弱指标)$/.test(word) ? "rsi"
-      : word==="CCI"?"cci":"sma";
+      : word==="MACD"?"macd":word==="CCI"?"cci":"sma";
 
     const indicator = own(DEFAULT_PERIOD, intent);
     const period = indicator ? questionPeriod(original) : undefined;
@@ -221,7 +232,7 @@
         .replace(/[（(][^()（）]*[）)]/g, "")
         .replace(/(?:周期|参数)(?:为|是|=|：|:)?\d+(?:\.\d+)?/g, "")
         .replace(/(?:最近|近)?\d+(?:\.\d+)?(?:日|天|期|小时|小時|h|m)(?![A-Za-z])/gi, "")
-        .replace(/四小时|四小時|日线|日级|日周期|每日|每天|daily/gi, "");
+        .replace(/(?:5|15|30|60)(?:分钟|分鐘|min|m)|四小时|四小時|日线|周线|月线|日级|日周期|每日|每天|daily|级别|周期/gi, "");
       prefix = stripParameters(prefix);
       suffix = stripParameters(suffix);
     }
@@ -235,8 +246,8 @@
       .replace(/^的|的$/g, "")
       .trim();
 
-    prefix = clean(prefix).replace(/(?:今天|今日|目前|现在)(?:的)?$/, "").replace(/的$/, "");
-    suffix = clean(suffix);
+    prefix = clean(prefix).replace(/^(?:当前|现在)(?=.+)/,"").replace(/(?:品种|合约)?(?:的)*$/,"").replace(/(?:今天|今日|目前|现在)(?:的)?$/, "").replace(/的$/, "");
+    suffix = clean(suffix).replace(/^(?:(?:的)?(?:指标|数值|值|情况)|现在|目前|当前|为多少|为|是|多少|以及|并且|和|的)+$/,"");
     if(indicator && /^[0-9]+$/.test(suffix))suffix="";
     if (prefix && suffix) {
       throw new Error("请按“证券名称或完整代码 + 查询项目”提问。");
@@ -466,12 +477,16 @@
     if (!isLocal() || typeof global.fetch !== "function") return parse(input);
 
     const params={method:"POST",headers:{"Content-Type":"application/json"},
-      signal,body:JSON.stringify({question:input,current:q?.symbol || ""})};
+      signal,body:JSON.stringify({question:indicatorQuestion(input),current:q?.symbol || ""})};
     let response=await fetch("/api/ai/intent",params);
     if(response.status===502 && !signal.aborted)response=await fetch("/api/ai/intent",params);
     if(!response.ok)throw Error("易方达 AI 暂时无法处理这个问题，请稍后重试。");
     const data=await response.json();
-    if(data.intent==="unsupported")throw Error("易方达 AI 未能映射这个问题。可查询价格、持仓量、日线 CCI、均线、RSI、摘要或异常。");
+    if(data.intent==="unsupported"){
+      const candidate=parse(input);
+      if(own(DEFAULT_PERIOD,candidate.intent))return candidate;
+      throw Error("请在问题里写出品种名称和要查询的行情或指标。");
+    }
     return {...normalizeIntent(data,input),model:data.model};
   }
 
@@ -607,7 +622,21 @@
         let result;
         const analysisBars = reload ? q.analysisBars : bars;
         if (own(DEFAULT_PERIOD, request.intent)) {
-          result = indicatorAnswer(q, request, analysisBars);
+          const askedLong=/做多|开多|买入/.test(question);
+          if(request.timeframe==="4h" || (request.intent==="rsi"&&!request.timeframe)){
+            if(request.intent==="rsi"&&!askedLong)result=indicatorAnswer(q,request,analysisBars);
+            else{
+              let four=q.fourHours;
+              if(!four?.length && (q.instrument?.asset_type!=="future" || /^CFFEX\.(?:IH|IF|IC|IM)/.test(q.symbol)))four=analysisBars;
+              if(!four?.length || (request.intent==="cci" && four.some(b=>!Number.isFinite(b.high))))throw Error("该合约暂无足够的已收盘4小时K线计算此指标。");
+              result=MarketFrames.describe(q,{...request,timeframe:"4h"},four.map(b=>({...b,date:b.stamp||b.date})),askedLong,true);
+            }
+          }else{
+            const frame=request.timeframe||"daily";
+            if(!MarketFrames.names[frame])throw Error("可查询5、15、30、60分钟以及日线、周线、月线指标。");
+            const data=await MarketFrames.load(q.symbol,frame,activeController.signal);
+            result=MarketFrames.describe(q,{...request,timeframe:frame},data,askedLong);
+          }
         } else if (request.intent === "summary" || request.intent === "anomaly") {
           const method = request.intent === "summary" ? "describe" : "anomaly";
           const signals = global.MarketSignals;

@@ -232,8 +232,8 @@
       "min-width:0",
       "box-sizing:border-box",
       "font:13px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
-      "color:#273444",
-      "background:#fff"
+      "color:#e6ebf3",
+      "background:#11161b"
     ].join(";");
 
     const header = document.createElement("div");
@@ -245,13 +245,13 @@
 
     const legend = document.createElement("span");
     legend.textContent = "红：上涨 · 绿：下跌 · 浅灰：持平 · 灰：涨跌未提供";
-    legend.style.color = "#64748b";
+    legend.style.color = "#becada";
     header.append(heading, legend);
 
     const help = document.createElement("div");
     help.textContent =
       "面积仅按人民币成交额计算；颜色按相对昨结涨跌幅。Tab 进入，方向键切换，Enter / 空格选择。";
-    help.style.cssText = "color:#64748b;font-size:12px;margin-bottom:8px";
+    help.style.cssText = "color:#a6afbc;font-size:12px;margin-bottom:8px";
 
     const chart = document.createElement("div");
     chart.style.cssText = "width:100%;min-width:0;position:relative";
@@ -263,7 +263,7 @@
     tooltip.style.cssText = [
       "display:none",
       "position:fixed",
-      "z-index:2147483647",
+      "z-index:30",
       "pointer-events:none",
       "box-sizing:border-box",
       "max-width:calc(100vw - 16px)",
@@ -280,6 +280,11 @@
     host.append(root);
     (document.body || document.documentElement).append(tooltip);
 
+    let previewRow=null;
+    const preview=document.createElement('div');
+    tooltip.style.width='min(325px,calc(100vw - 16px))';
+    const sizeWatcher=new ResizeObserver(()=>{if(hovered||focused)positionTooltip(hovered||focused);});
+    sizeWatcher.observe(tooltip);
     let destroyed = false;
     let frame = 0;
     let lastWidth = -1;
@@ -323,16 +328,20 @@
       }
 
       if (!active) {
+        FuturesPreview.clear(preview);previewRow=null;tooltip.setAttribute("aria-hidden","true");
         tooltip.style.display = "none";
         return;
       }
 
+      if(previewRow===active.row){positionTooltip(active);return;}
+      previewRow=active.row;
       tooltip.replaceChildren();
       const title = document.createElement("strong");
-      title.textContent = active.row.name;
+      title.textContent = active.row.name+" · "+active.row.contract;
       tooltip.append(title);
 
       for (const line of [
+        "最新 "+(active.row.original.price??"—")+"　持仓量 "+(active.row.original.interest?.toLocaleString()??"—")+" 手",
         `板块：${active.row.sector}`,
         `合约：${active.row.contract}`,
         `成交额：${moneyFormatter.format(active.row.amount)}`,
@@ -344,6 +353,9 @@
         tooltip.append(div);
       }
 
+      tooltip.setAttribute("aria-hidden","false");
+      tooltip.append(preview);
+      FuturesPreview.attach(preview,active.row.original).load();
       tooltip.style.display = "block";
       positionTooltip(active);
     }
@@ -702,7 +714,7 @@
         window.removeEventListener("resize", scheduleRender);
         window.removeEventListener("scroll", hideOnViewportChange, true);
         root.remove();
-        tooltip.remove();
+        FuturesPreview.clear(preview);sizeWatcher.disconnect();tooltip.remove();
         if (instances.get(host) === controller) instances.delete(host);
       }
     };

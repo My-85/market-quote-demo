@@ -1,9 +1,9 @@
-window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUnit = "") {
+window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUnit = "", priceScale = 1) {
   const NS = "http://www.w3.org/2000/svg";
   svg.quoteCursorCleanup?.();
   svg.replaceChildren();
 
-  const data = (Array.isArray(bars) ? bars : []).slice(-60).map(bar => ({
+  const data = (Array.isArray(bars) ? bars : []).map(bar => ({
     bar,
     open: Number(bar.open),
     high: Number(bar.high),
@@ -35,6 +35,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
   min -= padding;
   max += padding;
 
+  const center=(min+max)/2,span=(max-min)*priceScale; min=center-span/2;max=center+span/2;
   const y = price => top + (max - price) / (max - min) * plotHeight;
   const step = plotWidth / data.length;
   const x = index => left + step * (index + 0.5);
@@ -71,6 +72,10 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
     label(left - 8, py + 4, `${price.toFixed(decimals)}${unit}`, "end");
   }
 
+  const clipId=svg.id+'-plot-clip';
+  const clip=add("clipPath",{id:clipId},add("defs",{}));
+  add("rect",{x:left,y:top,width:plotWidth,height:plotHeight},clip);
+  const layer=add("g",{"clip-path":"url(#"+clipId+")"});
   data.forEach((d, index) => {
     const cx = x(index);
     const color = d.close >= d.open ? "#c63741" : "#167749";
@@ -82,7 +87,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
       tabindex: 0,
       "aria-label": `${d.bar.date}，开盘${d.open}${unit}，最高${d.high}${unit}，最低${d.low}${unit}，收盘${d.close}${unit}`,
       style: "cursor:pointer"
-    });
+    },layer);
 
     add("line", {
       x1: cx, x2: cx, y1: y(d.high), y2: bodyTop,
@@ -145,6 +150,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
     nearest:px=>{
       const index=Math.max(0,Math.min(data.length-1,Math.floor((px-left)/step)));
       const d=data[index],previous=data[index-1]?.close;
+      if(typeof selectDay==="function")selectDay(d.bar);
       const fields=[["开盘",d.open.toFixed(decimals)],["最高",d.high.toFixed(decimals)],
         ["最低",d.low.toFixed(decimals)],["收盘",d.close.toFixed(decimals)]];
       if(previous>0)fields.push(["涨跌额",(d.close-previous).toFixed(decimals)],["涨跌幅",((d.close/previous-1)*100).toFixed(2)+"%"]);

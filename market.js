@@ -300,16 +300,53 @@ function updateMinutes(q){
 function chooseChart(on){
  minuteMode=on;$('minute-view').hidden=!on;$('daily-view').hidden=on;
  $('show-minute').setAttribute('aria-pressed',String(on));$('show-daily').setAttribute('aria-pressed',String(!on));
- if(on){minuteKey='';minutePoints.clear();if(minuteQuote)updateMinutes(minuteQuote);else paintMinutes()}else{minuteAbort?.abort();renderChart()}
+ if(on){minuteKey='';minutePoints.clear();if(minuteQuote)updateMinutes(minuteQuote);else paintMinutes()}else{minuteAbort?.abort();renderChart();void fetchFrame()}
 }
 $('show-minute').onclick=()=>chooseChart(true);$('show-daily').onclick=()=>chooseChart(false);
 const chart={key:'',history:[],current:null,chosen:null,controller:null,retry:null,warning:'',loading:false};
+const chartView={frame:'daily',bars:[],key:'',request:null,note:'',count:60,scale:1,pane:null};
+async function fetchFrame(force=false){
+ if(minuteMode || !selected || !currentQuote)return;
+ const frame=chartView.frame, quote=currentQuote;
+ const key=[selected,frame,quote.source_time.slice(0,16)].join('/');
+ if(!force && key===chartView.key)return;
+ chartView.request?.abort(); const controller=new AbortController();chartView.request=controller;
+ chartView.key=key;
+ try{
+   chartView.bars=await MarketFrames.load(selected,frame,controller.signal).then(bars=>{
+     controller.signal.throwIfAborted();return bars;
+   });
+   chartView.note='';
+ }catch(error){
+   if(controller.signal.aborted)return;
+   chartView.note=frame==='daily'?'当前行情源暂缺日线，采用已有日线记录':'当前行情源暂缺这个周期的K线';
+ }finally{if(chartView.request===controller)renderChart();}
+}
+function resetView(){
+ chartView.request?.abort();Object.assign(chartView,{bars:[],key:'',note:'',count:60,scale:1});
+ chart.chosen=null;
+}
+$('bar-frame').onchange=()=>{resetView();chartView.frame=$('bar-frame').value;renderChart();void fetchFrame(true)};
+$('bar-indicator').onchange=renderChart;
+$('reset-zoom').onclick=()=>{chartView.count=60;chartView.scale=1;renderChart()};
+ChartAxes.mount($('chart-axis-wrap'),(axis,factor,reset)=>{
+ if(axis==='time')chartView.count=reset?60:Math.max(5,Math.min(Math.max(6,chartView.bars.length||chart.history.length),chartView.count*factor));
+ else chartView.scale=reset?1:Math.max(.2,Math.min(8,chartView.scale*factor));
+ renderChart();
+});
 function renderChart(){
  if(minuteMode)return;
- const bars=chart.history.filter(b=>b.date!==chart.current?.date);
+ let bars=chart.history.filter(b=>b.date!==chart.current?.date);
  if(chart.current)bars.push(chart.current);
- const visible=bars.slice(-60), svg=$('daily-chart');
+ const {frame}=chartView;
+ if(chartView.bars.length || frame!=='daily')bars=chartView.bars;
+ const title=currentQuote?.name||selected;
+ text('chart-title',title+' · '+MarketFrames.names[frame]+' K线');
+ const visible=bars.slice(-Math.round(chartView.count)), svg=$('daily-chart');
+ let pane=null;
+
  const select=bar=>{
+   pane?.select(bar.date);
    chart.chosen=bar.date===visible.at(-1)?.date?null:bar.date;
    const partial=bar===chart.current&&chart.intraday;
    text('chart-values',bar.date+'　开 '+number(bar.open,2)+'　高 '+number(bar.high,2)+'　低 '+number(bar.low,2)+(partial?'　最新 ':'　收 ')+number(bar.close,2));
@@ -318,22 +355,33 @@ function renderChart(){
  };
  const volumeUnit=futuresPage?'手':/^sh68[89]/.test(selected)?'股':
    /^(sh6|sz[03])/.test(selected) && !currentQuote?.isIndex?'手':'';
- window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit);
+ const kind=$('bar-indicator').value,host=$('indicator-pane');
+ host.hidden=kind==='none';
+ chartView.pane?.destroy();chartView.pane=null;
+ if(!host.hidden){
+   const series=IndicatorSeries.compute(bars,kind);
+   const points=visible.map((b,i)=>({date:b.date,values:series[bars.length-visible.length+i]}));
+   pane=IndicatorPane.draw(host,points,kind,date=>{const b=visible.find(b=>b.date===date);if(b)select(b)});
+   chartView.pane=pane;
+ }
+ window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit,chartView.scale);
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
  else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待行情');
- const dayNote=chart.intraday?(chart.current?'当日 K 线随最新报价更新':'当日开高低收暂缺，显示已有历史'):'';
- text('chart-note',[chart.warning,visible.length?'共 '+visible.length+' 个交易日':'',visible.length?'红涨绿跌 · 指向或点选交易日查看价格':'',dayNote].filter(Boolean).join('　'));
+ const insufficient=kind!=='none' && bars.length && !IndicatorSeries.compute(bars,kind).at(-1);
+ text('chart-note',[insufficient?'历史样本不足或无波动，暂无该指标值':'',chartView.note,visible.length?'显示 '+visible.length+' 根'+MarketFrames.names[frame]+' K线':'',visible.length?'最后一根随行情源更新':''].filter(Boolean).join('　'));
 }
 function resetChart(code){
+ resetView();
  chart.controller?.abort();clearTimeout(chart.retry);
  Object.assign(chart,{key:'',history:[],current:null,chosen:null,warning:'',loading:false,intraday:false});
  text('chart-title',code+' · 日 K 线');renderChart();
 }
 function updateChart(q){
  if(!q.source_time)return;
+ void fetchFrame();
  const day=q.source_time.slice(0,10), intraday=q.source_time.slice(11,13)<'15';
  const key=q.symbol+'/'+day+'/'+intraday;
- text('chart-title',q.name+' '+(q.instrument?.code||q.symbol.slice(2))+' · 日 K 线');
+
  const changed=JSON.stringify(chart.current)!==JSON.stringify(q.daily??null);
  chart.current=q.daily??null;chart.intraday=intraday;chart.unit=q.instrument?.unit||(futuresPage?'报价':'元');
  if(key===chart.key){if(changed)renderChart();return}

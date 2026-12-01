@@ -192,7 +192,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 .tools{display:grid;grid-template-columns:minmax(250px,.85fr) minmax(0,2fr);gap:12px}.tools h3{margin:0;color:var(--navy)}.tools p{margin:5px 0}.tools pre{white-space:pre-wrap}.tools form{margin:10px 0}.tools input{min-width:140px;flex:1}.tools [data-alert]:not(:empty){padding:8px;border-left:3px solid #a95102;background:#fff3db}.rsi-value{display:block;font-size:26px;font-variant-numeric:tabular-nums}.futures .stock-only,.futures .equity-only,.futures .book-panel{display:none}.futures .grid{grid-template-columns:1fr}body:not(.futures) .future-only{display:none}
 @media(max-width:760px){.tools{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}nav{gap:2px}}
 </style>
-<link rel="stylesheet" href="./market-shell.css"></head>
+<link rel="stylesheet" href="./market-shell.css?v=charts-2"></head>
 <body>
 
 <main>
@@ -269,7 +269,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <section class="panel chart-panel" aria-label="股票价格走势">
 <div class="chart-tools" role="group" aria-label="走势图切换">
 <button id="show-minute" type="button" aria-pressed="true" aria-controls="minute-view">当日分时</button>
-<button id="show-daily" type="button" aria-pressed="false" aria-controls="daily-view">日 K 线</button>
+<button id="show-daily" type="button" aria-pressed="false" aria-controls="daily-view">K 线</button>
 </div>
 <div id="minute-view" class="chart-view">
 <div class="section-head"><h2 id="minute-title">当日分时</h2><span id="minute-unit" class="muted small">成交价 · 元</span></div>
@@ -278,9 +278,10 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <p id="minute-note" class="chart-note muted"></p>
 </div>
 <div id="daily-view" class="chart-view" hidden>
-<div class="section-head"><h2 id="chart-title">日 K 线</h2><span class="muted small">不复权 · 最多 60 个交易日</span></div>
+<div class="section-head"><h2 id="chart-title">日 K 线</h2><span class="muted small">拖动左轴调整价格，拖动下轴调整时间</span></div>
+<div class="chart-controls"><label>K线周期 <select id="bar-frame"><option value="5m">5分钟</option><option value="15m">15分钟</option><option value="30m">30分钟</option><option value="60m">60分钟</option><option value="daily" selected>日线</option><option value="weekly">周线</option><option value="monthly">月线</option></select></label><label>技术指标 <select id="bar-indicator"><option value="none">无</option><option value="RSI">RSI（14）</option><option value="MACD">MACD（12,26,9）</option><option value="CCI">CCI（20）</option><option value="SMA">简单均线（5）</option><option value="EMA">指数均线（12）</option></select></label><button type="button" id="reset-zoom">还原坐标</button></div>
 <p id="chart-values" class="chart-values">等待行情</p>
-<svg id="daily-chart" width="100%" height="240" role="img" aria-label="日 K 线，价格单位为元"></svg>
+<div id="chart-axis-wrap"><svg id="daily-chart" width="100%" height="240" role="img" aria-label="日 K 线，价格单位为元"></svg></div><div id="indicator-pane" hidden></div>
 <p id="chart-note" class="chart-note muted"></p>
 </div>
 </section>
@@ -351,20 +352,21 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <p id="history-note" class="muted small" role="status">尚未查询。</p>
 </section>
 </main>
-<script src="tencent.js?v=panorama-1"></script>
+<script src="tencent.js?v=charts-2"></script>
 <script src="chart-cursor.js"></script>
-<script src="candles.js?v=market-cursor-2"></script>
+<script src="candles.js?v=charts-2"></script>
 <script src="intraday.js?v=market-cursor-3"></script>
 <script src="gold-bars.js"></script>
-<script src="cffex.js?v=panorama-1"></script>
-<script src="quote-hub.js?v=panorama-1"></script>
-<script src="signals.js?v=panorama-1"></script>
+<script src="cffex.js?v=charts-2"></script>
+<script src="quote-hub.js?v=charts-2"></script>
+<script src="signals.js?v=charts-2"></script>
 <script src="daily-cci.js"></script>
 <script src="domestic-futures.js"></script>
-<script src="quote-assistant.js?v=panorama-1"></script>
-<script src="./assistant-dock.js?v=panorama-1"></script>
-<script src="./assistant-context.js?v=panorama-1"></script>
-<script src="market-tools.js?v=panorama-1"></script>
-<script src="market.js?v=panorama-1"></script>
+<script src="./indicator-series.js?v=charts-2"></script><script src="./market-frames.js?v=charts-2"></script><script src="./indicator-pane.js?v=charts-2"></script><script src="./chart-axes.js?v=charts-2"></script>
+<script src="quote-assistant.js?v=charts-2"></script>
+<script src="./assistant-dock.js?v=charts-2"></script>
+<script src="./assistant-context.js?v=charts-2"></script>
+<script src="market-tools.js?v=charts-2"></script>
+<script src="market.js?v=charts-2"></script>
 </body>
 </html>

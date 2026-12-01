@@ -43,7 +43,7 @@ window.QuoteLookup = (() => {
     if(fields.includes(request.intent) && !/^(sh|sz|bj)\d{6}$/.test(id))
       return DomesticFutures.snapshot(id);
     const q=await QuoteHub.snapshot(id,signal);
-    if(!['sma','ema','rsi','cci','anomaly'].includes(request.intent))return q;
+    if(request.intent!=='anomaly' && request.timeframe!=='4h' && !(request.intent==='rsi'&&!request.timeframe))return q;
     const {bars,warning}=await QuoteHub.history(id,q.source_time,'candles',signal);
     return {...q,archivedDaily:Boolean(warning),analysisBars:bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19))};
   }
