@@ -72,6 +72,16 @@
   const params = new URLSearchParams(location.search);
   const market = params.get("market") === "fx" ? "fx" : "us";
   const marketLabel = market === "fx" ? "外汇全景" : "美股全景";
+  const detailSymbol = (params.get("symbol") || "").trim().toUpperCase();
+  const archiveSlot = detailSymbol && params.get("at");
+  const centerName = market === "fx" ? "外汇行情中心" : "美股行情中心";
+  function openDetail(raw) {
+    const url = new URL("world.html", location.href);
+    url.searchParams.set("market", market);
+    url.searchParams.set("symbol", raw.symbol);
+    if (replayActive) url.searchParams.set("at", replayLabel);
+    location.assign(url);
+  }
   const priceUnit = market === "fx" ? "" : "美元";
   const volUnit = market === "fx" ? "" : "股";
   const PERIODS = { "1m": "1分", "5m": "5分", "15m": "15分", "30m": "30分", "60m": "60分", "1d": "日线", "1wk": "周线", "1mo": "月线" };
@@ -292,9 +302,14 @@
       ["涨跌额", chg == null ? "—" : signed(chg, priceDec(Math.abs(chg) || p, market)) + priceUnit, chg],
       ["涨跌幅", fmtPct(pct), pct],
       ["前收盘", prev == null ? "—" : fmt(prev, priceDec(prev, market)) + priceUnit, null],
-      ["成交量", fmtVol(vol) + (volUnit && vol != null ? " " + volUnit : ""), null],
+      ...(market === "fx" ? [
+        ["基础货币", raw.symbol.slice(0, 3), null],
+        ["报价货币", raw.symbol.slice(3, 6), null]
+      ] : [
+        ["成交量", vol == null ? "—" : fmtVol(vol) + " 股", null],
+        ["总市值", num(raw.market_cap) == null ? "—" : fmtVol(num(raw.market_cap)) + "美元", null]
+      ]),
       ["交易所", String(raw.exchange || "—"), null],
-      ["计价货币", String(raw.currency || "—"), null],
       ["盘口深度", "此数据源未提供五档", null],
       ["行情时间", fmtTime(raw.source_time), null]
     ];
@@ -397,7 +412,7 @@
     replayStop();
     $("#chart-values").replaceChildren();
     $("#anomaly").replaceChildren();
-    if (!chartBars.length) return;
+    if (!chartBars.length) { svg.replaceChildren(); return; }
     try {
       window.drawDailyCandles(svg, chartBars.slice(-chartCount), selectBar, priceUnit, volUnit, priceScale, null);
     } catch (err) {
@@ -500,8 +515,7 @@
     const q = $("#stock-find").value;
     const row = findByQuery(q);
     if (!row) { setStatus("未找到：" + q); return; }
-    if (groupFilter !== "all" && groupOf(row) !== groupFilter) { groupFilter = "all"; renderGroups(); renderMap(); }
-    openInspector(row);
+    openDetail(row);
   }
 
   function describeIndicator(kind, last) {
@@ -581,10 +595,24 @@
   function setStatus(msg) { text($("#status"), msg); }
 
   function applyBoard(data) {
-    if (replayActive) { replayActive = false; replayLabel = ""; notifyReplay(); }
+    if (!detailSymbol && replayActive) { replayActive = false; replayLabel = ""; notifyReplay(); }
     rawRows = Array.isArray(data.rows) ? data.rows : [];
     const src = data.source || "远端";
     const warn = data.warning || "";
+    if (detailSymbol) {
+      const row = rawRows.find(r => String(r.symbol).toUpperCase() === detailSymbol);
+      text($("#asof"), replayActive ? replayLabel : "更新于 " + nowBeijing());
+      setStatus(warn || src);
+      if (!row) {
+        closeInspector();
+        setStatus("当前行情中未找到 " + detailSymbol);
+        return;
+      }
+      document.title = row.name + " (" + row.symbol + ") · " + centerName;
+      openInspector(row);
+      text($("#tip-path"), row.symbol + " · " + groupOf(row) + " · " + subOf(row));
+      return;
+    }
     if (!rawRows.length) {
       text($("#asof"), "更新于 " + nowBeijing());
       setStatus("无数据" + (warn ? "：" + warn : ""));
@@ -669,11 +697,19 @@
       else a.removeAttribute("aria-current");
     }
 
-    map = window.createMarketMap($("#map"), {
+    if (detailSymbol) {
+      document.body.classList.add("world-detail");
+      text($(".top h1"), centerName);
+      document.title = detailSymbol + " · " + centerName;
+      $("#detail-back").href = "./" + want;
+      text($("#detail-back"), "返回" + marketLabel);
+      $("#detail-back").hidden = false;
+      $("#inspector").setAttribute("role", "main");
+    } else map = window.createMarketMap($("#map"), {
       onHover: showHover,
-      onSelect: (h) => { if (h && h.row) openInspector(h.row._r); },
+      onSelect: (h, e) => { if (h && h.row) { map.highlight(h.row.id); showHover(h, e); } },
       onSector: (sector) => { groupFilter = sector; renderGroups(); renderMap(); },
-      onOpen: (row) => { if (row && row._r) openInspector(row._r); }
+      onOpen: (row) => { if (row && row._r) openDetail(row._r); }
     });
 
     for (const input of document.querySelectorAll('input[name="groupdim"]')) {
@@ -717,8 +753,21 @@
       else priceScale = reset ? 1 : Math.max(0.2, Math.min(8, priceScale * factor));
       renderChart();
     });
-    renderLegend();
-    renderGroups(); renderSummary(); renderBreadth();
+    if (archiveSlot) {
+      replayActive = true;
+      replayLabel = archiveSlot;
+      $("#refresh").hidden = true;
+      $("#qa-toggle").hidden = true;
+      $(".chart-controls").hidden = true;
+      window.WorldReplay.loadSlot(market, archiveSlot)
+        .then(rows => applyBoard({rows, source: "历史快照"}))
+        .catch(err => setStatus("历史快照不可用：" + err.message));
+      return;
+    }
+    if (!detailSymbol) {
+      renderLegend();
+      renderGroups(); renderSummary(); renderBreadth();
+    }
     fetchBoard();
     setInterval(() => { if (!document.hidden && !replayActive) fetchBoard(); }, 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && !replayActive) fetchBoard(); });

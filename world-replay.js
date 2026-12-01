@@ -171,6 +171,7 @@
       renderBadge();
     };
 
+    if (new URLSearchParams(location.search).has("symbol")) return;
     resolveRoot().then(function (res) {
       state.root = res.root;
       state.manifest = res.manifest;
@@ -183,7 +184,18 @@
     renderBadge();
   }
 
-  window.WorldReplay = { apply: apply, live: live, renderBadge: renderBadge };
+  async function loadSlot(market, label) {
+    const [date, time] = label.split(" ");
+    const {root} = await resolveRoot();
+    const source = root[date + "/" + time];
+    if (!source) throw Error("未收录该时点");
+    const day = await fetchJSON(source + date + ".json");
+    const rows = frameToRows(market, day[market], time);
+    if (!rows) throw Error("该时点无行情");
+    return rows;
+  }
+
+  window.WorldReplay = { loadSlot: loadSlot, apply: apply, live: live, renderBadge: renderBadge };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else wire();
