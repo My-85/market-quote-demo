@@ -255,6 +255,7 @@
         button.addEventListener('focus',()=>{if(!pinned)choose(r,false);});
         button.addEventListener('click',()=>choose(r,true));
         button.addEventListener('dblclick',()=>{location.href=url(r);});
+        button.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();location.href=url(r);}});
         button.setAttribute('aria-pressed',String(active?.row?.id===r.id));
         peerNodes.set(r.id,button);updatePeer(r,button);fragment.append(button);
       }
@@ -270,6 +271,7 @@
       return groups.get(groupKey(hit.sector, hit.sub || null)) || [];
     }
     function choose(row, pin) {
+      if(pin) window.dispatchEvent(new CustomEvent("market-selection",{detail:row.id}));
       active = { row, sector: row.sector, sub: row.sub || null };
       pinned = pin;
       clearTimeout(closeTimer);
@@ -337,6 +339,7 @@
         if (event && finite(event.clientX)) pointer = { x: event.clientX, y: event.clientY };
         pinned = false;
         choose(hit.row, false);
+        window.dispatchEvent(new CustomEvent("market-selection",{detail:hit.row.id}));
         pinned = true;
       },
       onSector(name) { navigate(market, name || ''); },

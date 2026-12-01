@@ -24,7 +24,7 @@
       search: "",
       sort: "amount",
       direction: "desc",
-      view: new URLSearchParams(location.search).get("panel")==="heatmap" ? "heatmap":"list"
+      view: new URLSearchParams(location.search).get("panel")==="list" ? "list":"heatmap"
     };
     let source = normalizeData(data);
     let filteredRows = [];
@@ -378,7 +378,7 @@
 
       summary.textContent = isHeatmap
         ? `匹配 ${filteredRows.length} / ${source.rows.length} 个代表合约 · 可绘制 ${heatmapRows.length} 个 · 仅收录当日有成交额和涨跌幅的合约`
-        : `匹配 ${filteredRows.length} / ${source.rows.length} 个代表合约 · 点击行情行查看合约`;
+        : `匹配 ${filteredRows.length} / ${source.rows.length} 个代表合约 · 单击选中，双击进入合约详情`;
 
       tableWrap.hidden = isHeatmap || filteredRows.length === 0;
       listEmpty.hidden = isHeatmap || filteredRows.length !== 0;
@@ -419,7 +419,7 @@
         tr.tabIndex = 0;
         tr.setAttribute(
           "aria-label",
-          `${text(row.name)}，代表合约 ${text(row.contract) || "未提供"}，点击查看`
+          `${text(row.name)}，代表合约 ${text(row.contract) || "未提供"}，双击查看`
         );
         if (row.date != null) tr.title = `行情日期：${text(row.date)}`;
         columns.forEach(column => {
@@ -431,13 +431,10 @@
           }
           tr.append(td);
         });
-        tr.addEventListener("click", () => selectRow(row));
-        tr.addEventListener("keydown", event => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectRow(row);
-          }
-        });
+        bindMarketTile(tr,()=>{
+          window.dispatchEvent(new CustomEvent('market-selection',{detail:row.symbol}));
+          tr.focus();
+        },()=>selectRow(row));
         fragment.append(tr);
       });
       tbody.replaceChildren(fragment);

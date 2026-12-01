@@ -546,16 +546,12 @@
             if (focused === record) focused = null;
             updateInteraction();
           });
-          group.addEventListener("click", () => {
-            setTabStop(record);
-            group.focus();
-            select(row);
-          });
+          bindMarketTile(group,()=>{
+            setTabStop(record);group.focus();
+            window.dispatchEvent(new CustomEvent('market-selection',{detail:row.original.symbol}));
+          },()=>select(row));
           group.addEventListener("keydown", event => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              if (!event.repeat) select(row);
-            } else if (
+            if (
               ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
                 .includes(event.key)
             ) {
@@ -663,7 +659,7 @@
         button.addEventListener("keydown", event => {
           if (event.key === "Escape") tooltip.style.display = "none";
         });
-        button.addEventListener("click", () => select(row));
+        bindMarketTile(button,()=>window.dispatchEvent(new CustomEvent("market-selection",{detail:row.original.symbol})),()=>select(row));
         list.append(button);
       }
 

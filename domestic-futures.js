@@ -38,7 +38,7 @@ window.DomesticFutures = (() => {
     }
     return {f13:row.sc, f12:row.dm, f14:name, f124:row.utime, sessionEnd:row.spsj,
       f2:row.p, f28:row.zjsj, f5:row.vol, f6:row.cje, f108:row.ccl, f15:row.h,
-      f16:row.l, f17:row.o, f18:row.qrspj};
+      f16:row.l, f17:row.o, f18:row.qrspj, depthPrices:row.mmpjg, depthLots:row.mmpl};
   }
   function parse(r){
     const code=r.f13===8?r.f14:r.f12;
@@ -55,7 +55,7 @@ window.DomesticFutures = (() => {
       name:securities[product]||r.f14.replace(/\d{3,4}$/,''),date,price:realPrice,prevSettlement,
       pct:realPrice!==null&&prevSettlement>0?(realPrice/prevSettlement-1)*100:null,
       volume:num(r.f5),amount:num(r.f6),interest:num(r.f108),sourceTime:source>0?stamp(source):null,
-      open:num(r.f17),high:num(r.f15),low:num(r.f16),prev:num(r.f18)};
+      depthPrices:r.depthPrices,depthLots:r.depthLots,open:num(r.f17),high:num(r.f15),low:num(r.f16),prev:num(r.f18)};
   }
   async function fetchRows(){
     if(location.pathname.startsWith('/markets/')){
@@ -63,7 +63,7 @@ window.DomesticFutures = (() => {
       if(!response.ok)throw Error('合约行情暂不可用');
       return response.json();
     }
-    const fields='dm,sc,name,p,zjsj,vol,cje,ccl,h,l,o,qrspj,utime,spsj';
+    const fields='dm,sc,name,p,zjsj,vol,cje,ccl,h,l,o,qrspj,utime,spsj,mmpjg,mmpl';
     const markets=await Promise.all(Object.keys(exchanges).map(async market=>{
       const url=new URL('https://futsseapi.eastmoney.com/list/'+market);
       url.search=new URLSearchParams({orderBy:'dm',sort:'asc',pageIndex:'0',pageSize:'500',field:fields});
@@ -113,7 +113,7 @@ window.DomesticFutures = (() => {
   async function resolve(target){
     const u=await load(),t=target.trim().toUpperCase();
     return u.rows.find(r=>r.name.toUpperCase()===t||r.product===t)||
-      u.all.find(r=>r.contract===t||r.symbol.toUpperCase()===t||r.secid.toUpperCase()===t);
+      u.all.find(r=>r.contract===t||(r.name+r.contract.match(/\d.*$/)?.[0]).toUpperCase()===t||r.symbol.toUpperCase()===t||r.secid.toUpperCase()===t);
   }
   async function history(id,kind,signal){
     const secid=id.replace(/^EM\./,'');
@@ -127,9 +127,13 @@ window.DomesticFutures = (() => {
   async function snapshot(id){
     const r=await resolve(id);if(!r?.sourceTime)throw Error('该合约暂无带时间的行情');
     const change=r.price!==null&&r.prevSettlement>0?r.price-r.prevSettlement:null;
-    const unit=r.sector==='股指'?'点':r.sector==='国债'?'元（百元面值）':r.product==='AG'?'元/千克':r.product==='EC'?'点':'';
+    const unit=r.sector==='股指'?'点':r.sector==='国债'?'元（百元面值）':r.product==='AU'?'元/克':r.product==='AG'?'元/千克':r.product==='EC'?'点':'';
+    function levels(indices){
+      if(r.depthPrices?.length!==10 || r.depthLots?.length!==10)return [];
+      return indices.map(i=>({price:num(r.depthPrices[i])>0?num(r.depthPrices[i]):null,qty:num(r.depthLots[i])}));
+    }
     return {symbol:r.symbol,name:r.name+' '+r.contract,instrument:{id:r.symbol,code:r.contract,exchange:r.exchange,asset_type:'future',unit,quantity_unit:'手',currency:'CNY'},
-      source:'eastmoney-futures',schema_version:1,source_time:r.sourceTime,received_ms:Date.now(),event_id:r.secid+'/'+r.sourceTime,last_price:r.price,qty_unit:'手',bids:[],asks:[],
+      source:'eastmoney-futures',schema_version:1,source_time:r.sourceTime,received_ms:Date.now(),event_id:r.secid+'/'+r.sourceTime,last_price:r.price,qty_unit:'手',bids:levels([5,6,7,8,9]),asks:levels([4,3,2,1,0]),
       stats:{change,change_pct:r.pct,open:r.open,high:r.high,low:r.low,prev:r.prev,amount_yuan:r.amount,volume_lots:r.volume},
       extensions:{open_interest:r.interest,prev_settlement:r.prevSettlement},daily:null};
   }

@@ -1,0 +1,19 @@
+
+.market-nav{display:inline-flex;gap:4px;align-items:center;flex:none;margin:0;white-space:nowrap}
+.market-nav a{display:block;text-decoration:none;font:600 14px/1.4 system-ui,sans-serif;padding:7px 12px;border-radius:6px;color:#304a65;background:#edf2f8;border:1px solid transparent}
+.market-nav a[aria-current],.market-nav a:hover{background:#193f64;color:#fff}
+.top .market-nav a{background:#263344;color:#cbd7e7}.top .market-nav a[aria-current],.top .market-nav a:hover{background:#3b516b;color:#fff}
+.futures-map{margin:0;background:#f4f7fa;color:#162f47;font:15px/1.5 system-ui,'Microsoft YaHei',sans-serif}
+.panorama-header{display:flex;gap:20px;align-items:center;padding:12px clamp(12px,3vw,52px);background:white;border-bottom:1px solid #dbe4eb}
+.panorama-header h1{margin:0;font-size:21px}.futures-map main{max-width:1520px;margin:16px auto;padding:0 clamp(10px,2vw,32px)}
+#futures-board>p{display:inline-block;margin:4px 12px 10px 0;color:#546a7e}#futures-board>button,.month-picker select{border:1px solid #c0cedc;background:white;border-radius:5px;padding:6px 11px;color:#244665;cursor:pointer}
+.month-picker{display:block;margin:8px 0}.month-picker[hidden]{display:none}
+[data-quote-dock] #assistant{box-sizing:border-box;padding:15px;border:0;color:#1d354b;background:white;font:14px/1.55 system-ui,'Microsoft YaHei',sans-serif}
+[data-quote-dock] .quote-assistant p{margin:0 0 10px;color:#53687c}
+[data-quote-dock] .quote-assistant form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+[data-quote-dock] .quote-assistant input{background:white;color:#183249;border:1px solid #adbed0;border-radius:5px;min-width:0;flex:1 1 155px;padding:8px;font:inherit}
+[data-quote-dock] .quote-assistant button{background:#f2f5f8;border:1px solid #bdcddd;color:#214361;border-radius:5px;font:inherit;padding:7px 10px;cursor:pointer}
+[data-quote-dock] .quote-assistant button[type=submit]{background:#204c75;color:white}
+[data-quote-dock] .quote-assistant-answer{margin-top:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tools:has(#rsi-panel){grid-template-columns:1fr}.month-picker[hidden]{display:none}
+@media(max-width:760px){header.top{flex-wrap:wrap}.top #indices{order:3;flex-basis:100%}.market-nav a{padding:6px 9px}}

@@ -7,7 +7,7 @@
   const present = value => value !== null && value !== undefined && value !== "";
   const text = value => present(value) ? String(value) : "未提供";
   const number = value =>
-    typeof value === "number" && Number.isFinite(value) ? String(value) : "缺失";
+    typeof value === "number" && Number.isFinite(value) ? String(Number(value.toFixed(6))) : "缺失";
   const symbolKey = q =>
     q && typeof q.symbol === "string" ? q.symbol.trim().toUpperCase() : "";
   const validQuote = q =>
@@ -22,7 +22,7 @@
   ]);
 
   function isIndex(q) {
-    return q.isIndex === true ||
+    return q.instrument?.asset_type === "index" || q.isIndex === true ||
       /^(index|指数)$/i.test(q.asset_type || q.type || q.instrument_type || "") ||
       /^(SH000|SZ399)\d{3}$/.test(symbolKey(q));
   }
@@ -64,9 +64,11 @@
         lines.push("最新价：" + number(q.last_price) + "（" + unit + "）");
         break;
       case "change":
+        lines.push("比较基准："+(q.source==="eastmoney-futures"?"昨结算价":"昨收价"));
         lines.push("涨跌幅：" + number(field(q, "change_pct")) + "（%）");
         break;
       case "amount_change":
+        lines.push("比较基准："+(q.source==="eastmoney-futures"?"昨结算价":"昨收价"));
         lines.push("涨跌额：" + number(field(q, "change")) + "（" + unit + "）");
         break;
       case "volume": {
@@ -113,6 +115,7 @@
         });
 
         if (!supplied) {
+          lines.splice(2);
           lines.push(isFuture(q)
             ? "行情源未提供该期货盘口，不代表真实盘口为空。"
             : "行情源未提供所查询的盘口数据。");
@@ -182,7 +185,7 @@
 
   function parse(input) {
     const original = questionText(input).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
-    let value = original.replace(/\s+/g, "");
+    let value = original.replace(/\s+/g, "").replace(/(五档盘口|买一|卖一)(?:的)?(?:报价|价格)/g,"$1").replace(/未平仓量/g,"持仓量");
     const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|CCI|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
     if (matches.length !== 1) {
@@ -232,8 +235,9 @@
       .replace(/^的|的$/g, "")
       .trim();
 
-    prefix = clean(prefix);
+    prefix = clean(prefix).replace(/(?:今天|今日|目前|现在)(?:的)?$/, "").replace(/的$/, "");
     suffix = clean(suffix);
+    if(indicator && /^[0-9]+$/.test(suffix))suffix="";
     if (prefix && suffix) {
       throw new Error("请按“证券名称或完整代码 + 查询项目”提问。");
     }
@@ -242,7 +246,7 @@
   }
 
   function refersToCurrent(target, q) {
-    if (!target || /^(它|当前|当前品种|当前证券|当前标的)$/.test(target)) {
+    if (!target || /^(它|当前|当前品种|当前证券|当前标的|该股票|该合约|这只股票|这个品种|这只股票的)$/.test(target)) {
       return true;
     }
     if (!validQuote(q)) return false;
@@ -496,7 +500,6 @@
     const doc = host.ownerDocument;
     const id = "quote-assistant-" + (++nextId);
     const section = doc.createElement("section");
-    const heading = doc.createElement("h2");
     const help = doc.createElement("p");
     const form = doc.createElement("form");
     const input = doc.createElement("input");
@@ -504,7 +507,6 @@
     const answer = doc.createElement("div");
 
     section.className = "quote-assistant";
-    heading.textContent = "行情助手";
     help.id = id + "-help";
     help.textContent = "可询问价格、涨跌、盘口、持仓量或指标信息。";
     input.type = "text";
@@ -526,7 +528,7 @@
     clear.onclick=()=>{cancel();clearAnswer();input.value="";input.focus();};
     input.oninput=()=>{cancel();clearAnswer();};
     form.append(input, button, clear);
-    section.append(heading, help, form, answer);
+    section.append(help, form, answer);
     host.replaceChildren(section);
 
     let current = null;
@@ -586,18 +588,22 @@
 
         const useCurrent = refersToCurrent(request.target, selected);
         let q = selected;
-        if (!useCurrent) {
+        const contextual = options.getSelection?.();
+        const needsBars = own(DEFAULT_PERIOD, request.intent) || request.intent === "anomaly";
+        const needsBook = ["book","bid","ask","top"].includes(request.intent) && isFuture(selected || {});
+        const reload = !useCurrent || (!selected && contextual) || (selected && (needsBook || (needsBars && !bars?.length)));
+        if (reload) {
           if (typeof options.lookup !== "function") {
             throw new Error("当前页面未提供其他品种查询能力。");
           }
-          q = snapshotQuote(await options.lookup(request.target));
+          q = snapshotQuote(await options.lookup(useCurrent ? (selected?.symbol || contextual) : request.target, request, activeController.signal));
           if (!stillCurrent()) return;
           if (!validQuote(q)) throw new Error("未找到该品种，请使用证券名称或完整代码。");
         }
-        if (!validQuote(q)) throw new Error("当前尚无可查询行情，请先选择一个标的。");
+        if (!validQuote(q)) throw new Error("请点选品种，或在问题里写出名称或代码。");
 
         let result;
-        const analysisBars = useCurrent ? bars : q.analysisBars;
+        const analysisBars = reload ? q.analysisBars : bars;
         if (own(DEFAULT_PERIOD, request.intent)) {
           result = indicatorAnswer(q, request, analysisBars);
         } else if (request.intent === "summary" || request.intent === "anomaly") {
@@ -619,7 +625,7 @@
           result = formatAnswer(q, request.intent);
         }
 
-        if (stillCurrent()) display(result+(request.model?"\n意图识别：易方达 AI · "+request.model:""));
+        if (stillCurrent()) display(result);
       } catch (error) {
         if (token === revision && !activeController.signal.aborted &&
             (!selectionKey || quoteKey(getCurrent()) === selectionKey)) {

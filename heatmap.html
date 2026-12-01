@@ -15,10 +15,21 @@ aside{overflow-y:auto}aside fieldset{margin:0;padding:4px 7px 6px;border:1px sol
 @media(max-width:1050px){.top .brand{display:none}.top h1{font-size:17px}#indices{min-width:280px}.plot{height:calc(100dvh - 175px)}}@media(max-width:760px){#indices{order:3;flex:0 0 100%}.market-index-strip{gap:14px}.stamp{max-width:70%}aside fieldset{grid-column:auto;grid-row:3;display:flex;flex-wrap:wrap}aside fieldset label{grid-column:auto;grid-row:auto;max-width:none}.plot{height:calc(100dvh - 270px)}footer{align-items:flex-start}.review-controls{max-width:100%}.metric-key{width:100%}}
 #indices .market-index-strip::before{content:"实时指数";font-size:11px;color:var(--muted);flex:none}
 @media(min-width:761px){body{height:100dvh;min-height:575px;display:grid;grid-template-rows:auto minmax(0,1fr) auto}main,aside{min-height:0}.plot{height:auto;min-height:0;flex:1}}
-</style></head><body>
-<header class="top"><a class="brand" href="./index.html">行情中心</a><h1>市场全景</h1><div id="indices" aria-label="实时主要指数"></div><div class="stamp"><time id="asof"></time><span id="status" role="status">载入行情</span><button id="full" type="button">全屏</button></div></header>
+</style><link rel="stylesheet" href="./market-shell.css"></head><body>
+<header class="top"><h1>行情中心</h1><nav class="market-nav" aria-label="市场全景"><a aria-current="page" href="./heatmap.html">股票全景</a><a href="./futures-map.html">期货全景</a></nav><div id="indices" aria-label="实时主要指数"></div><div class="stamp"><time id="asof"></time><span id="status" role="status">载入行情</span><button id="full" type="button">全屏</button></div></header>
 <div class="workspace"><aside><p class="caption">市场范围</p><nav id="markets" aria-label="市场分类"></nav><label><span class="caption">行业筛选</span><select id="sector-select" aria-label="行业筛选"></select></label><fieldset id="color-options"><legend>色彩代表</legend></fieldset><fieldset id="area-options"><legend>面积代表</legend></fieldset><div id="breadth" aria-live="polite"></div><p class="note">悬停查看板块成分，单击固定详情，双击股票进入日 K。</p></aside>
 <main><div class="toolbar"><h2 id="scope-title">A股全图</h2><div class="search"><input id="stock-find" aria-label="股票名称或代码" list="stock-options" placeholder="股票名称或代码"><datalist id="stock-options"></datalist><button id="stock-go" type="button">查看个股</button></div></div><div class="plot"><canvas id="map" aria-label="行业及股票流通市值热力图。可用上方搜索框查看个股。"></canvas></div></main></div>
 <footer><div class="review"><div class="review-controls"><label>历史复盘 <select id="replay-date" aria-label="复盘日期"></select></label><button id="replay-live">实时</button><div id="replay-times" aria-label="复盘时点"></div></div><small id="replay-note"></small></div><div class="metric-key"><strong id="legend-title"></strong><div id="bins" aria-label="色阶区间"></div></div></footer>
 <section id="inspector" aria-label="板块与个股详情" hidden><div class="tip-top"><strong id="tip-path"></strong><button id="tip-close" aria-label="关闭详情" type="button">×</button></div><div class="tip-head"><strong id="tip-name"></strong><span id="tip-price"></span></div><div class="mini"><canvas id="tip-mini" width="280" height="76" aria-label="最近交易日日 K"></canvas><span id="tip-mini-status"></span></div><div class="tip-foot"><span id="tip-time"></span><a id="tip-open">进入个股日 K</a></div><div id="tip-peers"></div></section>
-<script src="tencent.js"></script><script src="market-universe.js?v=ohlc-2"></script><script src="heatmap-live.js?v=worker-3"></script><script src="market-metrics.js"></script><script src="market-replay.js"></script><script src="treemap-canvas.js?v=overlay-2"></script><script src="mini-bars.js"></script><script src="heatmap-connect.js"></script><script src="market-board.js?v=hover-3"></script></body></html>
+<script src="tencent.js"></script><script src="market-universe.js?v=ohlc-2"></script><script src="heatmap-live.js?v=worker-3"></script><script src="market-metrics.js"></script><script src="market-replay.js"></script><script src="treemap-canvas.js?v=overlay-2"></script><script src="mini-bars.js"></script><script src="heatmap-connect.js"></script><script src="market-board.js?v=hover-3"></script><section id="assistant"></section>
+<script src="./gold-bars.js?v=panorama-1"></script>
+<script src="./cffex.js?v=panorama-1"></script>
+<script src="./quote-hub.js?v=panorama-1"></script>
+<script src="./signals.js?v=panorama-1"></script>
+<script src="./daily-cci.js?v=panorama-1"></script>
+<script src="./domestic-futures.js?v=panorama-1"></script>
+<script src="./quote-assistant.js?v=panorama-1"></script>
+<script src="./assistant-dock.js?v=panorama-1"></script>
+<script src="./assistant-context.js?v=panorama-1"></script>
+<script src="./panorama-assistant.js?v=panorama-1"></script>
+</body></html>

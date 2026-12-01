@@ -8,20 +8,8 @@ const cells = [];
 const futuresPage=document.body.classList.contains('futures');
 const pollInterval=futuresPage?30000:3000;
 let currentQuote=null,previousQuote=null;
-const tools=MarketTools($('rsi-panel'),$('assistant'),()=>currentQuote,async target=>{
-  const alias=QuoteHub.names.get(target)||recentQuotes.find(q=>q.name===target)?.symbol;
-  let id=alias;
-  if(!id) {
-    if(/^((?:CFFEX|SHFE)\.)?(IF|IH|IC|IM|AU)\d{4}$/i.test(target)) id=CffexFeed.instrument(target).id;
-    else if(/^(?:(?:SH|SZ|BJ)\.?\d{6}|\d{6}(?:\.?(?:SH|SZ|BJ))?)$/i.test(target)) id=resolveInput(target);
-    else id=(await DomesticFutures.resolve(target))?.symbol;
-    if(!id)throw Error('名称未收录，请输入该品种的完整代码。');
-  }
-  if(id===selected && currentQuote)return currentQuote;
-  const signal=AbortSignal.timeout(18000),q=await QuoteHub.snapshot(id,signal);
-  const {bars}=await QuoteHub.history(id,q.source_time,'candles',signal);
-  const r=q.fourHours?MarketSignals.evaluateCompleted(q.fourHours,14):MarketSignals.evaluate(bars,q.source_time);return {...q,analysisBars:bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19)),rsi:r.value,rsi_time:r.barTime};
-});
+const tools=MarketTools($('rsi-panel'),$('assistant'),()=>currentQuote,QuoteLookup.lookup);
+mountQuoteDock($('assistant'));
 const text=(id,value)=>{$(id).textContent=value===null||value===undefined||value===''?'—':String(value)};
 const present=v=>v!==null&&v!==undefined&&v!=='';
 const number=(v,digits)=>present(v)&&Number.isFinite(Number(v))?Number(v).toLocaleString('zh-CN',digits===undefined?{maximumFractionDigits:6}:{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
@@ -538,6 +526,7 @@ async function poll(gen) {
   }
 }
 function subscribe(code) {
+  if(futuresPage) window.dispatchEvent(new CustomEvent('detail-contract',{detail:code}));
   cancelPoll();generation++;selected=code;currentQuote=null;previousQuote=null;tools.reset();firstVisit=true;lastStamp='';lastContent='';
   $('symbol').value=code.toUpperCase();
   resetMinutes();resetChart(code);
