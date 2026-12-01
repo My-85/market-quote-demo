@@ -1,0 +1,28 @@
+name: Update replay archive
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,37 1-7 * * 1-5'
+permissions:
+  contents: write
+concurrency:
+  group: shared-replay-archive
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: heatmap-archive
+          path: data-branch
+      - run: python .github/scripts/update_replay.py data-branch/replay
+      - working-directory: data-branch
+        run: |
+          git add -- replay
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh historical market frames"
+            git push origin HEAD:heatmap-archive
+          fi

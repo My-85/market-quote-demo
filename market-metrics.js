@@ -157,6 +157,9 @@
           active = null;
           cards.forEach(card => {
             const q = card.quote;
+            if(q && card.code==='sh000001' && accepted.has(card)){
+              window.dispatchEvent(new CustomEvent('shanghai-index',{detail:{date:q.time.text.slice(0,10),pct:q.pct}}));
+            }
             text(card.value, q ? `${q.price.toFixed(2)} / ${signed(q.pct, "%")}` : "— / —");
             const color = !q ? neutral : q.pct > 0 ? "#ff8c94" : q.pct < 0 ? "#68dda5" : neutral;
             if (card.value.style.color !== color) card.value.style.color = color;

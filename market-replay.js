@@ -59,36 +59,52 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
 }
 
   window.createReplayControls = function (onFrame) {
-    const dateEl = document.querySelector('#replay-date');
+    const changes=new Map();
     const timesEl = document.querySelector('#replay-times');
     const liveEl = document.querySelector('#replay-live');
     const noteEl = document.querySelector('#replay-note');
-    const remote=new Set(), fetching=new Set();
+    const remote=new Set(), fetching=new Set(), published=new Map();
+    const dataRoot='https://raw.githubusercontent.com/My-85/market-quote-demo/heatmap-archive/replay/';
+    async function shared(file){
+      const r=await fetch(dataRoot+file,{credentials:'omit',signal:AbortSignal.timeout(12000)});
+      if(!r.ok)throw Error(r.status);
+      return r.json();
+    }
     const relay='https://my85-market-quote-relay.onrender.com/api/heatmap/replay/';
+    let relayAvailable=true;
     async function cloud(path){
+      if(!relayAvailable)throw Error('归档接口不可用');
       const response=await fetch(relay+path,{credentials:'omit',signal:AbortSignal.timeout(18000)});
-      if(!response.ok)throw Error(response.status);
+      if(!response.ok){
+        if(path==='days' && response.status===404)relayAvailable=false;
+        throw Error(response.status);
+      }
       return response.json();
     }
     const archive = new Map(), local = new Map(), cache = new Map(), pending = new Set();
+    let pickSerial=0;
     let date = '', time = '', frames = new Map(), version = 0, loading = false, db = null;
     const buttons = TIMES.map(t => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = t;
-      b.onclick = () => show(t);
+      b.onclick = () => {pickSerial++;show(t);};
       return b;
     });
     timesEl.replaceChildren(...buttons);
     liveEl.type = 'button';
 
+    const calendar=createReplayCalendar({openButton:document.querySelector('#history-open'),
+      dialog:document.querySelector('#history-calendar'),onChoose:choose,onLive:()=>live()});
+    window.addEventListener('shanghai-index',({detail})=>{
+      if(changes.get(detail.date)!==detail.pct){changes.set(detail.date,detail.pct);options();}
+    });
     function options() {
-      const days = [...new Set([...archive.keys(), ...local.keys(), ...remote])].sort().reverse();
-      dateEl.replaceChildren(new Option('实时', ''), ...days.map(d => new Option(d, d)));
-      dateEl.value = date;
+      const days = [...new Set([...archive.keys(), ...local.keys(), ...published.keys(), ...remote])].sort().reverse();
+      calendar.update(days,changes,date);
     }
     function paint() {
-      dateEl.value = date;
+      options();
       liveEl.setAttribute('aria-pressed', String(!date));
       buttons.forEach((b, i) => {
         b.disabled = !date || loading || !frames.has(TIMES[i]);
@@ -113,6 +129,8 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
       paint();
       noteEl.textContent = `${date} ${t}${frame.actual && frame.actual!==t?' 档（实采 '+frame.actual+'）':''} · ${frame.source}` +
         (frame.source === '本机记录' ? '（按分钟采样，非精确秒级快照）' : '');
+      if(![...frame.quotes.values()].some(q=>finite(q.cap)||finite(q.totalCap)||finite(q.amount)) &&
+          !noteEl.textContent.includes('仅含价格'))noteEl.textContent+=' · 此档仅含价格和涨跌幅';
       onFrame({ date, time, actual:frame.actual || time, quotes: new Map(frame.quotes), source: frame.source });
     }
     function remember(d, value) {
@@ -175,16 +193,31 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
           const sameTime=result.get(t)?.quotes || new Map();
           const actual=data.actual?.[t] || t;
           const quotes=mergeReplayFrame(data.symbols,f,actual===t?sameTime:new Map());
-          if(quotes.size)result.set(t,{quotes,actual,source:data.source || '52ETF 公开快照'});
+          if(quotes.size)result.set(t,{quotes,actual,source:data.source || '52ETF 公开快照 · 此档仅含价格和涨跌幅'});
 
         });
       }
       return remember(d, result);
     }
+    async function publishedFrames(d,v){
+      const slots=published.get(d);
+      if(!slots || !slots.some(t=>!frames.has(t)))return;
+      const day=await shared(d+'.json?v='+encodeURIComponent(slots.at(-1)));
+      if(v!==version || day.date!==d)return;
+      for(const t of slots){
+        if(frames.has(t) || !Array.isArray(day.frames[t]))continue;
+        const quotes=mergeReplayFrame(day.symbols,day.frames[t],new Map());
+        if(quotes.size)frames.set(t,{quotes,actual:day.actual?.[t]||t,source:day.source});
+      }
+      remember(d,frames);paint();
+      if(!time && frames.size)show(TIMES.filter(t=>frames.has(t)).at(-1));
+    }
     async function completeDay(d,v){
-      if(!remote.has(d) || fetching.has(v))return;
+      if(fetching.has(v))return;
       fetching.add(v);
       try{
+        try{await publishedFrames(d,v);}catch(_){/* 已嵌入的档位仍能使用。 */}
+        if(v!==version || !remote.has(d))return;
         const cutoff=bj(Date.now()).slice(0,16);
         const wanted=TIMES.filter(t=>!frames.has(t) && d+' '+t<=cutoff).reverse();
         for(const t of wanted){
@@ -220,19 +253,25 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
         const available = TIMES.filter(t => frames.has(t));
         if(available.length)show(frames.has(preferred) ? preferred : available[available.length-1]);
         else paint();
+        const initialPick=pickSerial;
         await completeDay(d,v);
+        if(v===version && !preferred && initialPick===pickSerial && frames.size){
+          const latest=TIMES.filter(t=>frames.has(t)).at(-1);
+          if(latest!==time)show(latest);
+        }
         if(v===version && !frames.size)live(d+' 暂无可读取的时点，已恢复实时行情');
       } catch (_) {
         if (v === version) live('历史读取失败，已恢复实时；本机记录按分钟采样');
       }
     }
-    dateEl.onchange = () => choose(dateEl.value);
+
     liveEl.onclick = () => live();
     options();
     live();
-    json('./replay/manifest.json?v=area2').then(data => {
+    json('./replay/manifest.json?v=calendar2').then(data => {
       if (!data.days || typeof data.days !== 'object' || Array.isArray(data.days))
         throw new Error('清单格式错误');
+      for(const [d,n] of Object.entries(data.indexChanges || {}))if(finite(n) && !changes.has(d))changes.set(d,n);
       Object.entries(data.days).forEach(([d, slots]) => {
         if (validDay(d) && Array.isArray(slots)) {
           const usable = slots.filter(t => TIMES.includes(t));
@@ -244,16 +283,24 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
       live('归档清单读取失败，已恢复实时；本机记录按分钟采样');
     });
 
+    let lastCatalog=0;
     async function refreshDays(){
-      try{
-        const days=await cloud('days');
-        for(const d of days)if(validDay(d))remote.add(d);
-        options();
-        if(date && !loading)completeDay(date,version);
-      }catch(_){/* 离线时使用已发布的静态归档与本机记录。 */}
+      if(Date.now()-lastCatalog<60000)return;
+      lastCatalog=Date.now();
+      const feeds=await Promise.allSettled([shared('manifest.json'),cloud('days')]);
+      if(feeds[0].status==='fulfilled'){
+        const data=feeds[0].value;
+        for(const [d,slots] of Object.entries(data.days||{}))if(validDay(d) && Array.isArray(slots))
+          published.set(d,TIMES.filter(t=>slots.includes(t)));
+        for(const [d,value] of Object.entries(data.indexChanges||{}))if(finite(value) &&
+          (d!==bj(Date.now()).slice(0,10) || !changes.has(d)))changes.set(d,value);
+      }
+      if(feeds[1].status==='fulfilled')for(const d of feeds[1].value)if(validDay(d))remote.add(d);
+      options();if(date && !loading)completeDay(date,version);
     }
     refreshDays();
-    setInterval(()=>{if(!document.hidden && date && !loading)completeDay(date,version);},60000);
+    document.querySelector('#history-open').addEventListener('click',refreshDays);
+    setInterval(()=>{if(!document.hidden && (date || document.querySelector('#history-calendar').open))refreshDays();},90000);
     window.addEventListener('pageshow',e=>{if(e.persisted)refreshDays();});
 
     return {
