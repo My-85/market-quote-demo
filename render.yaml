@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: my85-market-quote-relay
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: python -m pip install -r relay/requirements.txt
+    startCommand: python -m uvicorn relay.app:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - relay/**
+        - market-universe.js
+        - render.yaml

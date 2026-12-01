@@ -22,6 +22,11 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.add_middleware(CORSMiddleware, allow_origins=["https://my-85.github.io"], allow_methods=["GET"])
 
 
+@app.get("/healthz")
+async def health():
+    return {"status": "ok"}
+
+
 @app.get("/api/heatmap/stream")
 async def stream():
     return StreamingResponse(app.state.hub.events(), media_type="text/event-stream",
