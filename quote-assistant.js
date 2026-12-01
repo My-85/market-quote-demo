@@ -138,8 +138,15 @@
     return value;
   }
 
+  // Normalize only time expressions so instrument names and indicator parameters stay intact.
+  function timeText(input) {
+    const durations = {五:5, 十五:15, 三十:30, 六十:60, 一:1, 四:4};
+    return input.replace(/\s+/g, "").replace(/[零〇一二两兩三四五六七八九十百千]+(?=分钟|分鐘|小时|小時)/g,
+      word => durations[word] ?? word);
+  }
+
   function questionPeriod(input) {
-    const value = input.replace(/\s+/g, "");
+    const value = timeText(input).replace(/\d+(?:分钟|分鐘|小时|小時|min\b|[mh]\b)/gi, "");
     const patterns = [
       /(?:CCI|SMA|EMA|RSI|均线|移动平均线|相对强弱指标)[（(]([^()（）]+)[）)]/i,
       /(?:CCI|SMA|EMA|RSI)(\d+(?:\.\d+)?)/i,
@@ -172,9 +179,11 @@
   }
 
   function questionTimeframe(input) {
-    const compact = input.replace(/\s+/g, "");
+    const compact = timeText(input);
     const minutes=compact.match(/(\d+)(?:分钟|分鐘|min|m\b)/i);
     if(minutes)return ["5","15","30","60"].includes(minutes[1])?minutes[1]+"m":"unsupported";
+    if(/(?:[零〇一二两兩三四五六七八九十百千]+)(?:分钟|分鐘|小时|小時)/.test(compact))return "unsupported";
+    if(/(?:^|\D)1(?:小时|小時|h\b)/i.test(compact))return "60m";
     if(/周线|周K|周周期/i.test(compact))return "weekly";
     if(/月线|月K|月周期/i.test(compact))return "monthly";
     if (/4(?:小时|小時)|4h|四小时|四小時/i.test(compact)) return "4h";
@@ -195,7 +204,7 @@
   }
 
   function parse(input) {
-    const original = indicatorQuestion(input).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
+    const original = timeText(indicatorQuestion(input)).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
     let value = original.replace(/\s+/g, "").replace(/(五档盘口|买一|卖一)(?:的)?(?:报价|价格)/g,"$1").replace(/未平仓量/g,"持仓量");
     const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|MACD|CCI|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
@@ -230,11 +239,12 @@
     if (indicator) {
       const stripParameters = part => part
         .replace(/[（(][^()（）]*[）)]/g, "")
+        .replace(/\d+(?:分钟|分鐘|小时|小時|min\b|[mh]\b)/gi, "")
         .replace(/(?:周期|参数)(?:为|是|=|：|:)?\d+(?:\.\d+)?/g, "")
         .replace(/(?:最近|近)?\d+(?:\.\d+)?(?:日|天|期|小时|小時|h|m)(?![A-Za-z])/gi, "")
         .replace(/(?:5|15|30|60)(?:分钟|分鐘|min|m)|四小时|四小時|日线|周线|月线|日级|日周期|每日|每天|daily|级别|周期/gi, "");
       prefix = stripParameters(prefix);
-      suffix = stripParameters(suffix);
+      suffix = stripParameters(suffix).replace(/^(?:指标)?(?:的)?(?:最新值|当前值)$/, "");
     }
 
     const clean = part => part
@@ -459,11 +469,12 @@
     const request = { intent, target };
     if (own(DEFAULT_PERIOD, intent)) {
       const explicitPeriod = questionPeriod(input);
-      request.period = validatePeriod(
-        explicitPeriod === undefined ? data.period : explicitPeriod, intent
-      );
       // 周期类型以用户原文为准，不能由AI将4小时改成日线。
       request.timeframe = questionTimeframe(input);
+      const minuteFrame = request.timeframe?.match(/^(\d+)m$/);
+      const inferredPeriod = minuteFrame && Number(data.period) === Number(minuteFrame[1])
+        ? DEFAULT_PERIOD[intent] : data.period;
+      request.period = validatePeriod(explicitPeriod ?? inferredPeriod, intent);
     }
     return request;
   }
@@ -700,7 +711,7 @@
     };
   }
 
-  // 公开模式无需AI；parse可独立使用，指标答案也始终由本地真实日线计算。
+  // parse 可独立使用，指标值由行情数据计算。
   global.QuoteAssistant = {
     mount,
     parse,
