@@ -1,4 +1,4 @@
-function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
+function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate, lifecycle) {
   "use strict";
 
   var BEIJING_MS = 8 * 3600000;
@@ -21,7 +21,8 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
   var generation = 0;
   var timer = null;
   var controller = null;
-  var hidden = document.visibilityState === "hidden";
+  const doc=lifecycle || document, host=lifecycle || window;
+  var hidden = doc.visibilityState === "hidden";
   rows.forEach(function (row) {
     whitelist.set(String(row.id).toLowerCase(), row);
     if(row.stamp){
@@ -101,6 +102,7 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
       quotes.set(row.id, {
         id: row.id, name: f[1] || row.name, stamp: stamp,
         price: price, pct: pct, cap:cap>0?cap:null, amount:amount!==null && amount>=0?amount/10000:null,
+        open:tencentNumber(f[5]),high:tencentNumber(f[33]),low:tencentNumber(f[34]),
         turn:tencentNumber(f[38]), amp:tencentNumber(f[43]), totalCap:tencentNumber(f[45])
       });
     }
@@ -206,22 +208,22 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
   }
 
   var onVis = function () {
-    if (document.visibilityState === "hidden") stop(); else start();
+    if (doc.visibilityState === "hidden") stop(); else start();
   };
   var onPageHide = function () { stop(); };
   var onPageShow = function (e) { if (e.persisted) start(); };
 
-  document.addEventListener("visibilitychange", onVis);
-  window.addEventListener("pagehide", onPageHide);
-  window.addEventListener("pageshow", onPageShow);
+  doc.addEventListener("visibilitychange", onVis);
+  host.addEventListener("pagehide", onPageHide);
+  host.addEventListener("pageshow", onPageShow);
 
   onStatus({ label: "正在获取行情", latest: null, received: 0, total: total });
   if (!hidden && total) { generation++; run(generation); }
 
   return function () {
-    document.removeEventListener("visibilitychange", onVis);
-    window.removeEventListener("pagehide", onPageHide);
-    window.removeEventListener("pageshow", onPageShow);
+    doc.removeEventListener("visibilitychange", onVis);
+    host.removeEventListener("pagehide", onPageHide);
+    host.removeEventListener("pageshow", onPageShow);
     stop();
   };
 }

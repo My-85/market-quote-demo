@@ -1,8 +1,11 @@
 (function () {
   'use strict';
   window.createMarketMap = function (canvas, options) {
-    const opts = options || {}, ctx = canvas.getContext('2d');
-    const base = document.createElement('canvas'), bg = base.getContext('2d');
+    const opts=options||{}, bg=canvas.getContext('2d');
+    const overlay=document.createElement('canvas'),ctx=overlay.getContext('2d');
+    overlay.setAttribute('aria-hidden','true');
+    Object.assign(overlay.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});
+    canvas.after(overlay);
     const orders = new Map(), byId = new Map();
     let rows = [], sectors = [], selected = null, hovered = null;
     let width = 0, height = 0, ratio = 0, sectorName = '', colorMetric='pct';
@@ -159,7 +162,6 @@
     }
     function paint() {
       ctx.clearRect(0, 0, width, height);
-      if (base.width && base.height) ctx.drawImage(base, 0, 0, base.width, base.height, 0, 0, width, height);
       const item = byId.get(selected);
       if (item) decorate(item.hit);
       if (!item || hovered !== item.hit) decorate(hovered);
@@ -168,10 +170,10 @@
       const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
       if (r.width === width && r.height === height && ratio === dpr) return false;
       width = r.width; height = r.height; ratio = dpr;
-      canvas.width = base.width = Math.max(1, Math.round(width * ratio));
-      canvas.height = base.height = Math.max(1, Math.round(height * ratio));
+      canvas.width = overlay.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = overlay.height = Math.max(1, Math.round(height * ratio));
       ctx.setTransform(canvas.width / (width || 1), 0, 0, canvas.height / (height || 1), 0, 0);
-      bg.setTransform(base.width / (width || 1), 0, 0, base.height / (height || 1), 0, 0);
+      bg.setTransform(canvas.width / (width || 1), 0, 0, canvas.height / (height || 1), 0, 0);
       layout(); return true;
     }
     function point(e) {

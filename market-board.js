@@ -16,7 +16,7 @@
       const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
       return m ? `${m[1]} ${m[2]}` : '';
     };
-    const text = (id, value) => { if ($(id)) $(id).textContent = value; };
+    const text = (id, value) => { const el=$(id); if (el && el.textContent!==value) el.textContent=value; };
     const code = row => row.id.slice(2);
     const url = row => `./index.html?symbol=${encodeURIComponent(row.id)}&view=daily`;
     const priceText = row => row.price > 0 ? row.price.toFixed(2) : '缺价';
@@ -30,7 +30,7 @@
       cap: number(a[4]), weight: Math.max(0, number(a[4]) || 0),
       price: number(a[5]), pct: number(a[6]), amount: number(a[7]),
       stamp: stamp(a[8]), flags: Number(a[9]) || 0,
-      turn:number(a[10]),amp:number(a[11]),totalCap:number(a[12]),current: false, moved: false
+      turn:number(a[10]),amp:number(a[11]),totalCap:number(a[12]),open:number(a[13]),high:number(a[14]),low:number(a[15]),current: false, moved: false
     }));
     const byId = new Map(rows.map(row => [row.id, row]));
     const markets = [
@@ -49,23 +49,28 @@
     let replayFrame=null, colorKey='pct', areaKey='cap', liveStatus='载入行情';
     const metrics=window.MarketMetrics;
     let active = null, pinned = false, inside = false, pointer = null;
-    let closeTimer, miniTimer, aborter, miniToken = 0, miniKey = '';
+    let closeTimer, listRows=[], shown=0, lastSelected=null, quoteRevision=0, listRevision=-1;
     let listKey = '', peerNodes = new Map(), frame = 0, optionsBuilt = false;
-    const cache = new Map(), moved = new Set(), buttons = new Map();
+    const moved = new Set(), buttons = new Map();
     const groupKey = (s, sub) => JSON.stringify([s, sub]);
     const compare = (a, b) => (b.cap || 0) - (a.cap || 0) || a.id.localeCompare(b.id);
 
     function updateCurrent() {
       rows.forEach(r => { r.current = !!r.stamp && r.stamp.slice(0, 10) === latestDay; });
     }
-    function redraw() {
+    let layoutDirty=false;
+    function redraw(invalidate=true) {
+      layoutDirty ||= invalidate;
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         const colorMetric=replayFrame?'pct':colorKey,areaMetric=replayFrame?'equal':areaKey;
-        for(const row of scoped)row.weight=metrics.areaValue(areaMetric,row);
-        map.draw(scoped.filter(r=>r.weight>0 && (!replayFrame||r.current)),sector,active?.row?.id||null,colorMetric);
-        map.highlight(active?.row?.id || null);
+        if(layoutDirty){
+          layoutDirty=false;
+          for(const row of scoped)row.weight=metrics.areaValue(areaMetric,row);
+          map.draw(scoped.filter(r=>r.weight>0 && (!replayFrame||r.current)),sector,active?.row?.id||null,colorMetric);
+          map.highlight(active?.row?.id || null);
+        }
         let up = 0, flat = 0, down = 0, missing = 0, asof = '';
         for (const r of scoped) {
           if (r.stamp > asof) asof = r.stamp;
@@ -82,50 +87,45 @@
       });
     }
 
-    function stopMini() {
-      clearTimeout(miniTimer);
-      aborter?.abort();
-      aborter = null;
-      miniToken++;
-      miniKey = '';
-    }
     function hide() {
       clearTimeout(closeTimer);
-      stopMini();
+      preview.clear();
       active = null;
       pinned = false;
       inside = false;
-      listKey = '';
+      listKey = ''; listRows=[]; shown=0; lastSelected=null;
       peerNodes.clear();
       $('tip-peers')?.replaceChildren();
       panel.hidden = true;
       map.highlight(null);
-      redraw();
     }
     function delayedHide() {
       clearTimeout(closeTimer);
       if (!pinned) closeTimer = setTimeout(() => { if (!inside && !pinned) hide(); }, 220);
     }
 
+    let panelSize=null;
+    if(window.ResizeObserver)new ResizeObserver(entries=>{
+      const size=entries[0].borderBoxSize?.[0];
+      panelSize=size?.inlineSize?{width:size.inlineSize,height:size.blockSize}:null;
+      position();
+    }).observe(panel);
     function position() {
       if (!pointer || pinned || inside || panel.hidden) return;
-      const gap = 16, margin = 8;
-      panel.style.maxWidth = `${Math.max(1, innerWidth - margin * 2)}px`;
-      panel.style.maxHeight = `${Math.max(1, innerHeight - margin * 2)}px`;
-      panel.style.overflowY = 'auto';
-      const rect = panel.getBoundingClientRect();
+      const gap=16,margin=8;
+      const rect=panelSize || panel.getBoundingClientRect();
       let x = pointer.x + gap, y = pointer.y + gap;
       if (x + rect.width > innerWidth - margin) x = pointer.x - rect.width - gap;
       if (y + rect.height > innerHeight - margin) y = pointer.y - rect.height - gap;
-      panel.style.left = `${Math.max(margin, Math.min(x, innerWidth - rect.width - margin))}px`;
-      panel.style.top = `${Math.max(margin, Math.min(y, innerHeight - rect.height - margin))}px`;
+      const left=Math.max(margin,Math.min(x,innerWidth-rect.width-margin));
+      const top=Math.max(margin,Math.min(y,innerHeight-rect.height-margin));
+      panel.style.transform='translate3d('+left+'px,'+top+'px,0)';
     }
 
     function drawCandles(bars) {
       const c = $('tip-mini');
       if (!c) return;
-      c.width = 280;
-      c.height = 76;
+
       const ctx = c.getContext('2d');
       if (!ctx) return;
       ctx.clearRect(0, 0, 280, 76);
@@ -147,61 +147,125 @@
       });
     }
 
-    function mini(row) {
-      if(replayFrame){stopMini();drawCandles([]);text('tip-mini-status','历史快照 · 个股详情链接打开当前行情');return;}
-      const key = row?.stamp ? `${row.id}|${row.stamp.slice(0, 10)}` : '';
-      if (key && key === miniKey) return;
-      stopMini();
-      drawCandles([]);
-      if (!key) {
-        text('tip-mini-status', row ? '缺少行情日期，无法查询日K' : '选择股票查看真实日K');
-        return;
+    let tencentUnavailableUntil=0;
+    async function loadPreview(row,signal) {
+      const day=row.stamp.slice(0,10), previous=new Date(day+'T12:00:00Z');
+      do{previous.setUTCDate(previous.getUTCDate()-1);}while([0,6].includes(previous.getUTCDay()));
+      await loadIndustry(row.sector);
+      signal.throwIfAborted();
+      const history=archivedBars(row),last=history.at(-1)?.date;
+      if(history.length>=29 && (last===day ||
+        (last===previous.toISOString().slice(0,10) && row.low>0 && row.open>0 && row.high>0)))return history;
+      if(Date.now()>=tencentUnavailableUntil){
+        try{
+          const asof=row.stamp.replace(' ','T')+'+08:00';
+          const {bars}=await window.json('/api/candles/'+row.id+'?asof='+encodeURIComponent(asof),signal);
+          const valid=bars.filter(b=>b.date<=day && b.low>0 &&
+            b.low<=Math.min(b.open,b.close) && b.high>=Math.max(b.open,b.close)).slice(-30);
+          if(valid.length)return valid;
+        }catch(err){if(signal.aborted)throw err;tencentUnavailableUntil=Date.now()+60000;}
       }
-      miniKey = key;
-      const saved = cache.get(key);
-      if (saved && Date.now() - saved.time < 60000) {
-        drawCandles(saved.bars);
-        text('tip-mini-status', `日K ${saved.bars.length} 根 · 截至 ${saved.bars.at(-1).date}`);
-        return;
-      }
-      text('tip-mini-status', '正在加载日K…');
-      const token = miniToken;
-      const asof = row.stamp.replace(' ', 'T') + '+08:00';
-      miniTimer = setTimeout(async () => {
-        const controller = new AbortController();
-        aborter = controller;
-        try {
-          if (typeof window.json !== 'function') throw new Error('接口未就绪');
-          const result = await window.json(
-            `/api/candles/${encodeURIComponent(row.id)}?asof=${encodeURIComponent(asof)}`,
-            controller.signal
-          );
-          if (token !== miniToken || panel.hidden) return;
-          const bars = (Array.isArray(result?.bars) ? result.bars : [])
-            .filter(b => b && /^\d{4}-\d{2}-\d{2}/.test(String(b.date)) &&
-              ['open', 'high', 'low', 'close'].every(k => finite(b[k]) && Number(b[k]) > 0))
-            .map(b => ({ date: String(b.date), open: +b.open, high: +b.high, low: +b.low, close: +b.close }))
-            .filter(b => b.low <= Math.min(b.open, b.close) &&
-              b.high >= Math.max(b.open, b.close) && b.date.slice(0, 10) <= asof.slice(0, 10))
-            .sort((a, b) => a.date.localeCompare(b.date)).slice(-30);
-          drawCandles(bars);
-          text('tip-mini-status', bars.length
-            ? `日K ${bars.length} 根 · 截至 ${bars.at(-1).date}` : '暂无可用日K数据');
-          if (bars.length) {
-            cache.set(key, { time: Date.now(), bars });
-            if (cache.size > 80) cache.delete(cache.keys().next().value);
-          }
-        } catch (error) {
-          if (token === miniToken && !controller.signal.aborted) {
-            drawCandles([]);
-            text('tip-mini-status', '日K加载失败，可重新悬停重试');
-          }
-        } finally {
-          if (aborter === controller) aborter = null;
-        }
-      }, 250);
+      const id=row.id.slice(2);
+      const params=new URLSearchParams({secid:(row.id.startsWith('sh')?'1.':'0.')+id,klt:'101',fqt:'0',
+        end:day.replaceAll('-',''),lmt:'30',fields1:'f1,f2,f3',fields2:'f51,f52,f53,f54,f55'});
+      const reply=await fetch('https://push2his.eastmoney.com/api/qt/stock/kline/get?'+params,
+        {signal:AbortSignal.any([signal,AbortSignal.timeout(7000)])});
+      if(!reply.ok)throw Error(reply.status);
+      const {data}=await reply.json();
+      if(data?.code!==id || !Array.isArray(data.klines))throw Error('缺少日K');
+      return data.klines.map(s=>{const [date,o,c,h,l]=s.split(',');
+        return {date,open:+o,close:+c,high:+h,low:+l};
+      }).filter(b=>b.date<=day && b.low>0 && b.low<=Math.min(b.open,b.close) &&
+        b.high>=Math.max(b.open,b.close)).slice(-30);
     }
+    // The static industry shards contain completed unadjusted sessions and are shared by the CDN.
+    const archive=new Map(), requests=new Map();
+    let displayedKey='', displayedBars=[], displayedState='';
+    function loadIndustry(name){
+      if(archive.has(name))return Promise.resolve(archive.get(name));
+      if(requests.has(name))return requests.get(name);
+      const request=fetch('./preview/'+encodeURIComponent(name)+'.json',{signal:AbortSignal.timeout(2200)}).then(r=>{
+        if(!r.ok)throw Error(r.status);return r.json();
+      }).then(data=>{archive.set(name,data);return data;}).catch(()=>null)
+        .finally(()=>requests.delete(name));
+      requests.set(name,request);
+      return request;
+    }
+    function archivedBars(row){
+      const pack=archive.get(row.sector),values=pack?.stocks[row.id],bars=[];
+      if(!values)return bars;
+      const cutoff=row.stamp.slice(0,10);
+      for(let i=0;i<values.length;i+=5){
+        const date=pack.dates[values[i]];
+        if(date<=cutoff)bars.push({date,open:values[i+1],high:values[i+2],low:values[i+3],close:values[i+4]});
+      }
+      return bars;
+    }
+    function paintPreview(row){
+      if(!row || row.id!==displayedKey || active?.row?.id!==row.id || panel.hidden || replayFrame)return;
+      const {open,high,low,price:close}=row,date=row.stamp.slice(0,10);
+      const live=low>0 && low<=Math.min(open,close) && high>=Math.max(open,close);
+      let bars=displayedBars;
+      if(!bars.length){
+        const history=archivedBars(row);
+        if(history.length){
+          drawCandles(history);
+          text('tip-mini-status','历史日K '+history.length+' 根 · 截至 '+history.at(-1).date+
+            (displayedState==='loading'?' · 更新中':''));
+          return;
+        }
+      }
+      if(live)bars=[...bars.filter(b=>b.date<date),{date,open,high,low,close}].slice(-30);
+      drawCandles(bars);
+      text('tip-mini-status',displayedBars.length?'日K '+bars.length+' 根 · 截至 '+bars.at(-1).date:
+        bars.length?'当日 K · '+date+(displayedState==='loading'?' · 正在补齐历史':' · 历史暂缺'):
+        displayedState==='error'?'暂未取得日K':displayedState==='empty'?'暂无日K数据':'正在加载日K…');
+    }
+    const preview=createMiniBars(loadPreview,(row,bars,state)=>{
+      displayedKey=row.id;displayedBars=bars;displayedState=state;
+      paintPreview(row);
+      if(!bars.length && !archive.has(row.sector))loadIndustry(row.sector).then(pack=>{
+        if(pack && !displayedBars.length)paintPreview(row);
+      });
+    });
+    // Prime only the largest industries after first paint. Other shards load on first use.
+    const industryWeights=new Map();
+    for(const r of rows)industryWeights.set(r.sector,(industryWeights.get(r.sector)||0)+(r.cap||0));
+    const warmIndustries=async()=>{
+      if(navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType||''))return;
+      for(const [name] of [...industryWeights].sort((a,b)=>b[1]-a[1]).slice(0,3))await loadIndustry(name);
+    };
+    if(window.requestIdleCallback)requestIdleCallback(warmIndustries,{timeout:1500});else setTimeout(warmIndustries,500);
 
+    const peerBox=$('tip-peers');
+    function updatePeer(r,node){
+      const values=[r.name,priceText(r),r.current?pctText(r):'待更新'];
+      values.forEach((v,i)=>{if(node.children[i].textContent!==v)node.children[i].textContent=v;});
+      node.title=r.name+' '+code(r)+' · '+(r.stamp||'缺报');
+      node.children[2].className=!r.current?'flat':r.pct>0?'up':r.pct<0?'down':'flat';
+    }
+    function appendPeers(){
+      const fragment=document.createDocumentFragment();
+      const end=Math.min(listRows.length,shown+24);
+      while(shown<end){
+        const r=listRows[shown++],button=document.createElement('button');
+        button.type='button';
+        for(let i=0;i<3;i++)button.append(document.createElement('span'));
+        button.addEventListener('mouseenter',()=>{if(!pinned)choose(r,false);});
+        button.addEventListener('focus',()=>{if(!pinned)choose(r,false);});
+        button.addEventListener('click',()=>choose(r,true));
+        button.addEventListener('dblclick',()=>{location.href=url(r);});
+        button.setAttribute('aria-pressed',String(active?.row?.id===r.id));
+        peerNodes.set(r.id,button);updatePeer(r,button);fragment.append(button);
+      }
+      peerBox.append(fragment);
+    }
+    peerBox.addEventListener('scroll',()=>{
+      if(shown<listRows.length && peerBox.scrollHeight-peerBox.scrollTop-peerBox.clientHeight<100)appendPeers();
+    });
+    peerBox.addEventListener('focusin',e=>{
+      if(e.target===peerBox.lastElementChild && shown<listRows.length)appendPeers();
+    });
     function peersFor(hit) {
       return groups.get(groupKey(hit.sector, hit.sub || null)) || [];
     }
@@ -211,7 +275,6 @@
       clearTimeout(closeTimer);
       renderTip(true);
       map.highlight(row.id);
-      redraw();
     }
     function renderTip(reposition) {
       if (!active) return;
@@ -231,43 +294,27 @@
         } else link.removeAttribute('href');
       }
       const key = `${market}|${sector}|${groupKey(active.sector, active.sub || null)}`;
-      const peers = peersFor(active).slice().sort(compare);
-      const container = $('tip-peers');
-      if (container && key !== listKey) {
-        listKey = key;
-        peerNodes.clear();
-        const fragment = document.createDocumentFragment();
-        peers.forEach(r => {
-          const button = document.createElement('button');
-          button.type = 'button';
-          for (let i=0;i<3;i++)button.append(document.createElement('span'));
-          button.addEventListener('mouseenter', () => { if (!pinned) choose(r, false); });
-          button.addEventListener('focus', () => { if (!pinned) choose(r, false); });
-          button.addEventListener('click', () => choose(r, true));
-          button.addEventListener('dblclick', () => { location.href = url(r); });
-          peerNodes.set(r.id, button);
-          fragment.append(button);
-        });
-        container.style.maxHeight = '240px';
-        container.style.overflowY = 'auto';
-        container.replaceChildren(fragment);
+      if(key!==listKey){
+        listKey=key;listRows=peersFor(active);shown=0;
+        peerNodes.clear();peerBox.replaceChildren();peerBox.scrollTop=0;
+        appendPeers();listRevision=quoteRevision;
+      }else if(listRevision!==quoteRevision){
+        for(let i=0;i<shown;i++)updatePeer(listRows[i],peerNodes.get(listRows[i].id));
+        listRevision=quoteRevision;
       }
-      peers.forEach(r => {
-        const node = peerNodes.get(r.id);
-        if (!node) return;
-        const values=[r.name,priceText(r),r.current?pctText(r):'待更新'];
-        values.forEach((v,i)=>{if(node.children[i].textContent!==v)node.children[i].textContent=v;});
-        node.title=r.name+' '+code(r)+' · '+(r.stamp||'缺报');
-        node.children[2].className=!r.current?'flat':r.pct>0?'up':r.pct<0?'down':'flat';
-        node.classList.toggle('selected', r.id === row?.id);
-        node.setAttribute('aria-pressed', String(r.id === row?.id));
-      });
-      // 调整现有节点顺序，不重建同一子行业的列表。
-      if (container) peers.forEach((r, i) => {
-        const node = peerNodes.get(r.id);
-        if (node && container.children[i] !== node) container.insertBefore(node, container.children[i] || null);
-      });
-      mini(row);
+      if(lastSelected!==row?.id){
+        peerNodes.get(lastSelected)?.setAttribute('aria-pressed','false');
+        peerNodes.get(row?.id)?.setAttribute('aria-pressed','true');
+        lastSelected=row?.id;
+      }
+      if(replayFrame || !row?.stamp){
+        preview.clear();drawCandles([]);
+        text('tip-mini-status',replayFrame?'历史快照 · 个股详情链接打开当前行情':'暂无日K数据');
+      }else{
+        preview.show(row);
+        if(!reposition)paintPreview(row);
+        preview.warm(listRows.slice(0,3).filter(r=>r!==row && r.stamp).slice(0,2));
+      }
       if (reposition) position();
     }
 
@@ -278,7 +325,7 @@
         clearTimeout(closeTimer);
         if (event && finite(event.clientX)) pointer = { x: event.clientX, y: event.clientY };
         active = {
-          row: hit.row,
+          row: hit.row || peersFor(hit)[0],
           sector: hit.sector || hit.row?.sector || '未分类',
           sub: hit.sub || null
         };
@@ -343,6 +390,7 @@
           groups.get(key).push(r);
         }
       }
+      groups.forEach(peers=>peers.sort(compare));
       buttons.forEach((button, key) => {
         button.classList.toggle('active', key === market);
         button.setAttribute('aria-pressed', String(key === market));
@@ -378,7 +426,7 @@
     $('tip-close')?.addEventListener('click', hide);
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
     window.addEventListener('resize', () => { position(); redraw(); });
-    if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
+
 
     $('full')?.addEventListener('click', async () => {
       try {
@@ -449,25 +497,31 @@
       paintControls();applyScope();
     });
     try {
-      startHeatmapFeed(rows, batch => {
+      connectHeatmapFeed(rows, batch => {
+        quoteRevision++;
+        let visualChange=moved.size>0;
+        const originalDay=latestDay;
         moved.forEach(r => { r.moved = false; });
         moved.clear();
         for (const quote of Array.isArray(batch) ? batch : []) {
           const row = byId.get(quote.id), time = stamp(quote.stamp);
           if (!row || !time || (row.stamp && time < row.stamp)) continue;
-          const oldPct = row.pct, oldDay=row.stamp.slice(0,10);
-          for (const key of ['price', 'pct', 'cap', 'amount','amp','turn','totalCap']) {
+          const oldPct=row.pct,oldDay=row.stamp.slice(0,10),oldColor=row[colorKey];
+          const oldWeight=metrics.areaValue(areaKey,row),oldName=row.name;
+          for (const key of ['price', 'pct', 'cap', 'amount','amp','turn','totalCap','open','high','low']) {
             if (Object.prototype.hasOwnProperty.call(quote, key)) row[key] = number(quote[key]);
           }
           if (quote.name) row.name = String(quote.name);
           row.stamp = time;
+          visualChange ||= oldName!==row.name || oldDay!==time.slice(0,10) ||
+            row[colorKey]!==oldColor || oldWeight!==metrics.areaValue(areaKey,row) || oldPct!==row.pct;
           if(oldDay!==time.slice(0,10) && row.cap>0)row.weight=row.cap;
           row.moved = oldDay===time.slice(0,10) && finite(oldPct) && finite(row.pct) && oldPct !== row.pct;
           if (row.moved) moved.add(row);
           if (time.slice(0, 10) > latestDay) latestDay = time.slice(0, 10);
         }
         updateCurrent();
-        if(!replayFrame)redraw();
+        if(!replayFrame)redraw(visualChange || originalDay!==latestDay);
       }, status => {
         const latest = stamp(status?.latest);
         const day = latest.slice(0, 10) ||
