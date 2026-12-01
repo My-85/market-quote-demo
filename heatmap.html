@@ -22,6 +22,10 @@ header{height:65px;flex-shrink:0;display:flex;align-items:center;justify-content
 .brand a{color:inherit;text-decoration:none}.brand a:hover{text-decoration:underline}.brand span{color:var(--muted);font-weight:400;font-size:14px;letter-spacing:0}
 .stamp{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
 .badge{color:#b1bdcc;font-size:12px;border:1px solid var(--line);padding:3px 7px}
+.stock.prior-day{background-image:repeating-linear-gradient(135deg,transparent 0 6px,#202d3c80 6px 9px)!important}
+.moved{animation:quote-change 2s ease-out}
+@keyframes quote-change{0%,35%{box-shadow:inset 0 0 0 2px #ffe594}100%{box-shadow:inset 0 0 0 2px transparent}}
+@media(prefers-reduced-motion:reduce){.moved{animation:none}}
 #fullscreen{padding:6px 12px}
 .workspace{flex:1;min-height:0;display:flex}
 aside{width:204px;flex-shrink:0;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);padding:15px 10px 10px}
@@ -73,7 +77,7 @@ main{padding:0 7px 8px;display:block}
 .mobile-scope{display:flex;align-items:center;gap:10px;padding-top:10px;color:var(--muted)}
 #scope-select{flex:1;min-width:0;padding:8px}
 .toolbar{min-height:76px;align-items:flex-start;justify-content:center;flex-direction:column;gap:5px;padding:10px 3px}
-#range-title{font-size:15px}#counts{font-size:12px;gap:18px}
+#range-title{font-size:15px}#counts{font-size:12px;gap:5px 12px;flex-wrap:wrap}
 #chart{height:max(620px,calc(100dvh - 230px));min-height:620px}
 footer{flex-direction:column;align-items:flex-start;padding:10px 12px}
 }
@@ -83,14 +87,14 @@ footer{flex-direction:column;align-items:flex-start;padding:10px 12px}
 <div class="app">
 <header>
 <div class="brand"><a href="./index.html">行情中心</a> <span>/ 市场全景</span></div>
-<div class="stamp"><time id="date">日期未提供</time><span class="badge">收盘快照</span><button id="fullscreen" type="button">全屏</button></div>
+<div class="stamp"><time id="date" title="最新行情源时间（北京时间）"></time><span class="badge" id="feed-status" role="status">载入快照</span><button id="fullscreen" type="button">全屏</button></div>
 </header>
 <div class="workspace">
 <aside aria-label="行业浏览">
 <p class="side-title">市场范围</p>
 <button class="scope-button" id="all" type="button" aria-pressed="true"><span>全图</span><small id="total"></small></button>
 <nav id="sector-list" aria-label="演示行业分组"></nav>
-<p class="method">行业涨跌幅按成分股等权计算。</p>
+<p class="method">行业涨跌幅按当前行情日已报价的成分股等权计算。</p>
 </aside>
 <main>
 <label class="mobile-scope">浏览范围<select id="scope-select" aria-label="选择行业"></select></label>
@@ -103,13 +107,15 @@ footer{flex-direction:column;align-items:flex-start;padding:10px 12px}
 </div>
 <footer>
 <div class="legend"><span>−4%</span><span class="ramp" aria-hidden="true"></span><span>+4%</span><span>红涨 · 灰平 · 绿跌</span></div>
-<div>面积：流通市值（亿元） · 颜色：涨跌幅，±4% 饱和</div>
+<div>面积按流通市值 · 颜色为当日涨跌幅 · 金框提示涨跌幅变化</div>
 <div>腾讯行情 · 沪深精选样本 · 行业按演示口径分组</div>
 </footer>
 </div>
 <div id="tip" role="tooltip"></div>
 <div id="notice" role="status"></div>
 <script id="snapshot" type="application/json">{"date":"2026-11-30","rows":[{"sector":"银行","name":"招商银行","id":"sh600036","cap":8662.09,"pct":-1.39,"price":41.99,"amount":62.5119},{"sector":"银行","name":"工商银行","id":"sh601398","cap":24265.1,"pct":-1.1,"price":9.0,"amount":57.1702},{"sector":"银行","name":"建设银行","id":"sh601939","cap":1182.9,"pct":-0.64,"price":12.33,"amount":26.7295},{"sector":"银行","name":"农业银行","id":"sh601288","cap":24549.88,"pct":-2.16,"price":7.69,"amount":43.7878},{"sector":"银行","name":"兴业银行","id":"sh601166","cap":4143.69,"pct":-2.73,"price":19.58,"amount":33.4782},{"sector":"银行","name":"交通银行","id":"sh601328","cap":2286.55,"pct":-2.77,"price":8.77,"amount":28.9465},{"sector":"银行","name":"浦发银行","id":"sh600000","cap":3407.19,"pct":-3.03,"price":10.23,"amount":13.9257},{"sector":"银行","name":"平安银行","id":"sz000001","cap":2371.37,"pct":-0.08,"price":12.22,"amount":20.7784},{"sector":"银行","name":"宁波银行","id":"sz002142","cap":2258.3,"pct":-0.52,"price":34.2,"amount":16.7075},{"sector":"银行","name":"南京银行","id":"sh601009","cap":1620.86,"pct":0.46,"price":13.11,"amount":8.9742},{"sector":"银行","name":"江苏银行","id":"sh600919","cap":2486.6,"pct":0.67,"price":13.55,"amount":23.3196},{"sector":"银行","name":"成都银行","id":"sh601838","cap":885.41,"pct":-0.62,"price":20.89,"amount":8.1401},{"sector":"证券保险","name":"中国平安","id":"sh601318","cap":5948.32,"pct":1.44,"price":55.8,"amount":60.5999},{"sector":"证券保险","name":"中信证券","id":"sh600030","cap":3200.0,"pct":0.34,"price":26.28,"amount":37.8869},{"sector":"证券保险","name":"中国太保","id":"sh601601","cap":2313.62,"pct":4.26,"price":33.8,"amount":23.0597},{"sector":"证券保险","name":"华泰证券","id":"sh601688","cap":1290.37,"pct":0.46,"price":17.66,"amount":13.527},{"sector":"证券保险","name":"中国人寿","id":"sh601628","cap":7975.41,"pct":6.69,"price":38.3,"amount":19.1613},{"sector":"证券保险","name":"新华保险","id":"sh601336","cap":1153.25,"pct":4.52,"price":55.3,"amount":14.3027},{"sector":"证券保险","name":"广发证券","id":"sz000776","cap":1166.64,"pct":2.44,"price":19.76,"amount":18.1484},{"sector":"证券保险","name":"招商证券","id":"sh600999","cap":1198.65,"pct":1.13,"price":16.15,"amount":12.6204},{"sector":"证券保险","name":"东方证券","id":"sh600958","cap":611.0,"pct":-0.49,"price":8.18,"amount":7.0331},{"sector":"食品饮料","name":"贵州茅台","id":"sh600519","cap":18319.95,"pct":-0.47,"price":1465.5,"amount":70.0797},{"sector":"食品饮料","name":"五 粮 液","id":"sz000858","cap":2802.45,"pct":-0.48,"price":72.2,"amount":17.0038},{"sector":"食品饮料","name":"山西汾酒","id":"sh600809","cap":1621.33,"pct":1.27,"price":132.9,"amount":10.5585},{"sector":"食品饮料","name":"泸州老窖","id":"sz000568","cap":1162.22,"pct":0.47,"price":79.0,"amount":10.1922},{"sector":"食品饮料","name":"洋河股份","id":"sz002304","cap":519.71,"pct":-0.92,"price":34.5,"amount":3.11},{"sector":"食品饮料","name":"伊利股份","id":"sh600887","cap":2041.75,"pct":-0.58,"price":32.44,"amount":28.4313},{"sector":"食品饮料","name":"海天味业","id":"sh603288","cap":1949.27,"pct":-1.18,"price":35.06,"amount":6.8024},{"sector":"食品饮料","name":"青岛啤酒","id":"sh600600","cap":391.3,"pct":-0.81,"price":55.18,"amount":5.4464},{"sector":"食品饮料","name":"古井贡酒","id":"sz000596","cap":420.82,"pct":-1.6,"price":102.99,"amount":6.6197},{"sector":"食品饮料","name":"今世缘","id":"sh603369","cap":402.84,"pct":0.28,"price":32.31,"amount":3.8875},{"sector":"电子半导体","name":"中芯国际","id":"sh688981","cap":2714.41,"pct":0.94,"price":135.68,"amount":121.1103},{"sector":"电子半导体","name":"立讯精密","id":"sz002475","cap":3741.36,"pct":0.83,"price":51.02,"amount":61.6335},{"sector":"电子半导体","name":"京东方Ａ","id":"sz000725","cap":1674.39,"pct":-0.83,"price":4.76,"amount":74.5304},{"sector":"电子半导体","name":"豪威集团","id":"sh603501","cap":1016.79,"pct":-2.67,"price":84.19,"amount":20.1645},{"sector":"电子半导体","name":"海康威视","id":"sz002415","cap":3098.29,"pct":-0.03,"price":34.25,"amount":27.0777},{"sector":"电子半导体","name":"中微公司","id":"sh688012","cap":2694.87,"pct":6.29,"price":286.02,"amount":116.8454},{"sector":"电子半导体","name":"兆易创新","id":"sh603986","cap":1603.49,"pct":10.0,"price":239.07,"amount":143.7438},{"sector":"电子半导体","name":"北方华创","id":"sz002371","cap":4219.5,"pct":10.0,"price":580.12,"amount":99.7097},{"sector":"电子半导体","name":"长电科技","id":"sh600584","cap":1035.0,"pct":10.0,"price":57.84,"amount":74.5627},{"sector":"电子半导体","name":"歌尔股份","id":"sz002241","cap":757.81,"pct":3.36,"price":23.96,"amount":34.6674},{"sector":"电子半导体","name":"圣邦股份","id":"sz300661","cap":513.58,"pct":3.66,"price":85.0,"amount":16.7103},{"sector":"电子半导体","name":"澜起科技","id":"sh688008","cap":1763.4,"pct":6.6,"price":154.04,"amount":87.7222},{"sector":"电力设备","name":"宁德时代","id":"sz300750","cap":9322.23,"pct":1.35,"price":218.8,"amount":160.9487},{"sector":"电力设备","name":"隆基绿能","id":"sh601012","cap":832.83,"pct":0.18,"price":10.99,"amount":13.6006},{"sector":"电力设备","name":"阳光电源","id":"sz300274","cap":1234.57,"pct":0.66,"price":77.77,"amount":71.5619},{"sector":"电力设备","name":"亿纬锂能","id":"sz300014","cap":975.54,"pct":-0.55,"price":45.43,"amount":27.4422},{"sector":"电力设备","name":"赣锋锂业","id":"sz002460","cap":420.1,"pct":3.27,"price":34.69,"amount":14.8541},{"sector":"电力设备","name":"通威股份","id":"sh600438","cap":537.99,"pct":4.37,"price":11.95,"amount":8.889},{"sector":"电力设备","name":"天赐材料","id":"sz002709","cap":378.02,"pct":4.46,"price":25.05,"amount":15.2765},{"sector":"电力设备","name":"先导智能","id":"sz300450","cap":437.88,"pct":3.08,"price":28.08,"amount":15.9031},{"sector":"电力设备","name":"国轩高科","id":"sz002074","cap":385.71,"pct":2.26,"price":22.21,"amount":6.0055},{"sector":"电力设备","name":"TCL中环","id":"sz002129","cap":326.82,"pct":2.41,"price":8.09,"amount":11.6357},{"sector":"汽车","name":"比亚迪","id":"sz002594","cap":2649.47,"pct":-0.2,"price":75.98,"amount":30.1598},{"sector":"汽车","name":"长城汽车","id":"sh601633","cap":772.3,"pct":-0.48,"price":12.43,"amount":2.599},{"sector":"汽车","name":"上汽集团","id":"sh600104","cap":1131.14,"pct":0.51,"price":9.84,"amount":3.5075},{"sector":"汽车","name":"广汽集团","id":"sh601238","cap":331.53,"pct":0.45,"price":4.49,"amount":1.2168},{"sector":"汽车","name":"长安汽车","id":"sz000625","cap":535.7,"pct":0.0,"price":6.48,"amount":3.6497},{"sector":"汽车","name":"拓普集团","id":"sh601689","cap":955.46,"pct":9.74,"price":54.98,"amount":32.3676},{"sector":"汽车","name":"福耀玻璃","id":"sh600660","cap":1097.04,"pct":-0.65,"price":54.77,"amount":8.2353},{"sector":"汽车","name":"德赛西威","id":"sz002920","cap":471.45,"pct":3.19,"price":79.02,"amount":8.5932},{"sector":"汽车","name":"潍柴动力","id":"sz000338","cap":1008.63,"pct":2.01,"price":20.35,"amount":27.2025},{"sector":"医药生物","name":"恒瑞医药","id":"sh600276","cap":3125.71,"pct":0.27,"price":49.0,"amount":26.7611},{"sector":"医药生物","name":"迈瑞医疗","id":"sz300760","cap":2161.03,"pct":-1.92,"price":178.5,"amount":21.4454},{"sector":"医药生物","name":"药明康德","id":"sh603259","cap":3796.49,"pct":-0.32,"price":153.5,"amount":58.2159},{"sector":"医药生物","name":"智飞生物","id":"sz300122","cap":202.53,"pct":0.99,"price":14.32,"amount":5.3368},{"sector":"医药生物","name":"云南白药","id":"sz000538","cap":963.43,"pct":-1.46,"price":54.0,"amount":8.7741},{"sector":"医药生物","name":"片仔癀","id":"sh600436","cap":772.25,"pct":-1.66,"price":128.0,"amount":4.6122},{"sector":"医药生物","name":"华东医药","id":"sz000963","cap":425.63,"pct":1.17,"price":24.28,"amount":4.8646},{"sector":"医药生物","name":"同仁堂","id":"sh600085","cap":323.39,"pct":-0.59,"price":23.58,"amount":2.4487},{"sector":"医药生物","name":"泰格医药","id":"sz300347","cap":248.85,"pct":0.32,"price":44.41,"amount":5.0972},{"sector":"医药生物","name":"科伦药业","id":"sz002422","cap":583.31,"pct":-0.29,"price":44.92,"amount":8.1424},{"sector":"能源","name":"中国石油","id":"sh601857","cap":20126.91,"pct":-0.64,"price":12.43,"amount":22.5524},{"sector":"能源","name":"中国石化","id":"sh600028","cap":5319.23,"pct":-2.09,"price":5.62,"amount":19.26},{"sector":"能源","name":"中国神华","id":"sh601088","cap":8533.67,"pct":-1.0,"price":50.35,"amount":31.8308},{"sector":"能源","name":"中国海油","id":"sh600938","cap":923.31,"pct":-0.29,"price":30.88,"amount":12.1666},{"sector":"能源","name":"陕西煤业","id":"sh601225","cap":2631.22,"pct":-0.29,"price":27.14,"amount":12.1601},{"sector":"能源","name":"兖矿能源","id":"sh600188","cap":999.12,"pct":-0.71,"price":16.76,"amount":9.6171},{"sector":"能源","name":"中煤能源","id":"sh601898","cap":1190.68,"pct":-0.91,"price":13.01,"amount":5.9857},{"sector":"能源","name":"华阳股份","id":"sh600348","cap":288.24,"pct":-0.99,"price":7.99,"amount":2.195},{"sector":"有色金属","name":"紫金矿业","id":"sh601899","cap":5129.85,"pct":0.2,"price":24.9,"amount":63.1624},{"sector":"有色金属","name":"洛阳钼业","id":"sh603993","cap":2226.26,"pct":0.63,"price":12.75,"amount":31.4519},{"sector":"有色金属","name":"江西铜业","id":"sh600362","cap":626.31,"pct":1.41,"price":30.18,"amount":12.3512},{"sector":"有色金属","name":"中国铝业","id":"sh601600","cap":1027.22,"pct":-0.26,"price":7.78,"amount":14.1295},{"sector":"有色金属","name":"山东黄金","id":"sh600547","cap":889.88,"pct":1.03,"price":24.62,"amount":19.7305},{"sector":"有色金属","name":"天齐锂业","id":"sz002466","cap":495.17,"pct":2.79,"price":33.54,"amount":13.6424},{"sector":"有色金属","name":"铜陵有色","id":"sz000630","cap":496.98,"pct":0.45,"price":4.46,"amount":9.1548},{"sector":"有色金属","name":"北方稀土","id":"sh600111","cap":1177.43,"pct":0.65,"price":32.57,"amount":18.6533},{"sector":"有色金属","name":"中金黄金","id":"sh600489","cap":863.79,"pct":-0.28,"price":17.82,"amount":14.42},{"sector":"通信计算机","name":"中国移动","id":"sh600941","cap":926.24,"pct":-2.74,"price":102.6,"amount":24.615},{"sector":"通信计算机","name":"中国电信","id":"sh601728","cap":5317.64,"pct":-2.28,"price":6.85,"amount":10.4657},{"sector":"通信计算机","name":"中国联通","id":"sh600050","cap":1363.58,"pct":-2.0,"price":4.4,"amount":10.7304},{"sector":"通信计算机","name":"中兴通讯","id":"sz000063","cap":1134.98,"pct":3.03,"price":28.18,"amount":30.638},{"sector":"通信计算机","name":"中际旭创","id":"sz300308","cap":5906.97,"pct":3.11,"price":532.19,"amount":349.9399},{"sector":"通信计算机","name":"新易盛","id":"sz300502","cap":3016.36,"pct":5.98,"price":240.4,"amount":289.1994},{"sector":"通信计算机","name":"科大讯飞","id":"sz002230","cap":833.43,"pct":1.97,"price":36.66,"amount":15.0831},{"sector":"通信计算机","name":"浪潮信息","id":"sz000977","cap":729.94,"pct":6.3,"price":49.76,"amount":45.573},{"sector":"通信计算机","name":"金山办公","id":"sh688111","cap":1091.08,"pct":1.74,"price":235.14,"amount":13.6116},{"sector":"通信计算机","name":"恒生电子","id":"sh600570","cap":379.33,"pct":-0.25,"price":20.0,"amount":8.1426},{"sector":"通信计算机","name":"同花顺","id":"sz300033","cap":916.28,"pct":-0.9,"price":209.0,"amount":38.2605},{"sector":"机械与制造","name":"三一重工","id":"sh600031","cap":1616.07,"pct":2.69,"price":19.07,"amount":13.9638},{"sector":"机械与制造","name":"徐工机械","id":"sz000425","cap":598.37,"pct":1.22,"price":6.65,"amount":7.0842},{"sector":"机械与制造","name":"中联重科","id":"sz000157","cap":434.12,"pct":1.15,"price":6.14,"amount":4.7803},{"sector":"机械与制造","name":"汇川技术","id":"sz300124","cap":1362.07,"pct":2.17,"price":56.4,"amount":28.2702},{"sector":"机械与制造","name":"恒立液压","id":"sh601100","cap":1321.38,"pct":8.3,"price":98.55,"amount":12.4149},{"sector":"机械与制造","name":"中国中车","id":"sh601766","cap":1612.93,"pct":-0.45,"price":6.63,"amount":11.9937},{"sector":"机械与制造","name":"京沪高铁","id":"sh601816","cap":2563.71,"pct":-1.5,"price":5.24,"amount":12.3432},{"sector":"机械与制造","name":"中创智领","id":"sh601717","cap":242.74,"pct":0.51,"price":15.74,"amount":3.3983},{"sector":"机械与制造","name":"大族激光","id":"sz002008","cap":501.14,"pct":10.0,"price":52.38,"amount":36.8162},{"sector":"家用电器","name":"美的集团","id":"sz000333","cap":6376.09,"pct":0.08,"price":92.58,"amount":36.3388},{"sector":"家用电器","name":"格力电器","id":"sz000651","cap":2205.16,"pct":-0.65,"price":40.0,"amount":22.6952},{"sector":"家用电器","name":"海尔智家","id":"sh600690","cap":1353.09,"pct":-0.68,"price":21.9,"amount":11.379},{"sector":"家用电器","name":"三花智控","id":"sz002050","cap":1339.11,"pct":8.36,"price":36.28,"amount":47.2996},{"sector":"家用电器","name":"苏 泊 尔","id":"sz002032","cap":396.93,"pct":2.28,"price":49.8,"amount":2.971},{"sector":"家用电器","name":"老板电器","id":"sz002508","cap":140.14,"pct":0.07,"price":15.01,"amount":0.9837},{"sector":"家用电器","name":"科沃斯","id":"sh603486","cap":288.92,"pct":1.36,"price":50.02,"amount":6.2179},{"sector":"交通运输","name":"中远海控","id":"sh601919","cap":2191.18,"pct":0.23,"price":17.52,"amount":17.4889},{"sector":"交通运输","name":"上港集团","id":"sh600018","cap":1361.78,"pct":-0.85,"price":5.85,"amount":4.0107},{"sector":"交通运输","name":"中国国航","id":"sh601111","cap":677.34,"pct":0.34,"price":5.82,"amount":4.9066},{"sector":"交通运输","name":"南方航空","id":"sh600029","cap":650.95,"pct":0.63,"price":4.83,"amount":3.4938},{"sector":"交通运输","name":"上海机场","id":"sh600009","cap":590.3,"pct":0.81,"price":23.77,"amount":3.1259},{"sector":"交通运输","name":"中国东航","id":"sh600115","cap":568.63,"pct":0.91,"price":3.34,"amount":5.3798},{"sector":"交通运输","name":"顺丰控股","id":"sz002352","cap":1504.88,"pct":-0.73,"price":32.44,"amount":11.2977},{"sector":"交通运输","name":"大秦铁路","id":"sh601006","cap":940.56,"pct":-3.05,"price":4.76,"amount":16.7272},{"sector":"公用事业","name":"长江电力","id":"sh600900","cap":7592.49,"pct":-0.61,"price":31.03,"amount":54.3967},{"sector":"公用事业","name":"华能水电","id":"sh600025","cap":2116.49,"pct":-0.87,"price":11.36,"amount":4.5016},{"sector":"公用事业","name":"国投电力","id":"sh600886","cap":1200.12,"pct":-1.41,"price":16.1,"amount":6.1972},{"sector":"公用事业","name":"国电电力","id":"sh600795","cap":952.42,"pct":-0.93,"price":5.34,"amount":7.8958},{"sector":"公用事业","name":"华能国际","id":"sh600011","cap":824.83,"pct":-3.35,"price":7.5,"amount":10.9392},{"sector":"公用事业","name":"华电国际","id":"sh600027","cap":465.39,"pct":-1.94,"price":5.05,"amount":5.3088},{"sector":"公用事业","name":"中国广核","id":"sz003816","cap":1851.09,"pct":1.09,"price":4.65,"amount":9.7907},{"sector":"公用事业","name":"中国核电","id":"sh601985","cap":1829.79,"pct":-1.92,"price":9.69,"amount":19.7518}]}</script>
+<script src="tencent.js"></script>
+<script src="heatmap-live.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -124,7 +130,11 @@ const rows=(Array.isArray(snapshot.rows)?snapshot.rows:[]).filter(r=>{
   if(!valid)ignored++;
   return valid;
 });
+const byId=new Map(rows.map(r=>[r.id,r]));
+let quoteDay=snapshot.date,layoutDay="";
+const dayOf=r=>r.stamp ? r.stamp.slice(0,10) : snapshot.date;
 for(const r of rows){
+  r.weight=r.cap;
   if(!groups.has(r.sector))groups.set(r.sector,{name:r.sector,rows:[],cap:0,sum:0});
   const g=groups.get(r.sector);g.rows.push(r);g.cap+=r.cap;g.sum+=r.pct;
 }
@@ -177,12 +187,17 @@ function syncScope(focus=false){
   $("all").setAttribute("aria-pressed",String(!scope));
   $("scope-select").value=scope;
   for(const b of $("sector-list").children)b.setAttribute("aria-pressed",String(b.dataset.scope===scope));
-  const visible=scope?groups.get(scope).rows:rows;
-  const up=visible.filter(r=>r.pct>0).length,down=visible.filter(r=>r.pct<0).length;
-  $("counts").replaceChildren(el("span","","共 "+visible.length+" 家"),
-    el("span","up","涨 "+up),el("span","flat","平 "+(visible.length-up-down)),el("span","down","跌 "+down));
+  updateCounts();
   render();
   if(focus)$("range-title").focus({preventScroll:true});
+}
+function updateCounts(){
+  const visible=scope?groups.get(scope).rows:rows;
+  const current=visible.filter(r=>dayOf(r)===quoteDay);
+  const up=current.filter(r=>r.pct>0).length,down=current.filter(r=>r.pct<0).length;
+  $("counts").replaceChildren(el("span","","共 "+visible.length+" 家"),
+    el("span","up","涨 "+up),el("span","flat","平 "+(current.length-up-down)),el("span","down","跌 "+down));
+  if(current.length<visible.length)$("counts").append(el("span","","待更新 "+(visible.length-current.length)));
 }
 window.addEventListener("hashchange",()=>syncScope(true));
 /* 按权重降序递归二分，沿当前矩形长边切割；每个叶子的面积比例等于权重比例。 */
@@ -220,19 +235,28 @@ function stock(parent,r,x,y,w,h){
   const a=el("a","stock");
   a.href="./index.html?symbol="+encodeURIComponent(r.id);
   a.dataset.key="stock:"+r.id;a._row=r;
-  const description=r.name+" "+r.id+"；价格 "+num(r.price)+" 元；涨跌幅 "+pct(r.pct)+"；流通市值 "+num(r.cap)+" 亿元；成交额 "+num(r.amount)+" 亿元";
-  a.title=description;a.setAttribute("aria-label",description);
-  rect(a,x,y,w,h);a.style.background=color(r.pct);
+  rect(a,x,y,w,h);
   const size=w>=125&&h>=95?19:w>=80&&h>=55?15:12;
   a.style.fontSize=size+"px";
-  if(w>=48&&h>=25)a.append(el("span","stock-name",r.name));
-  if(w>=57&&h>=44)a.append(el("span","stock-pct",pct(r.pct)));
+  if(w>=48&&h>=25)a.append(el("span","stock-name"));
+  if(w>=57&&h>=44)a.append(el("span","stock-pct"));
   if(w>=100&&h>=85)a.append(el("span","stock-code",r.id));
-  parent.append(a);
+  paintStock(a,r);parent.append(a);
+}
+function paintStock(a,r){
+  const prior=dayOf(r)!==quoteDay;
+  const stamp=r.stamp||snapshot.date+" 收盘快照";
+  const description=r.name+" "+r.id+"；价格 "+num(r.price)+" 元；涨跌幅 "+pct(r.pct)+"；流通市值 "+num(r.cap)+" 亿元；成交额 "+num(r.amount)+" 亿元；行情 "+stamp;
+  a.title=description;a.setAttribute("aria-label",description);
+  a.style.backgroundColor=prior?"#414b57":color(r.pct);
+  a.classList.toggle("prior-day",prior);
+  const change=a.querySelector(".stock-pct"),name=a.querySelector(".stock-name");
+  if(change)change.textContent=prior?"待更新":pct(r.pct);
+  if(name)name.textContent=r.name;
 }
 function drawStocks(parent,list,x,y,w,h){
-  partition([...list].sort((a,b)=>b.cap-a.cap||a.id.localeCompare(b.id)),
-    x,y,w,h,r=>r.cap,(r,x,y,w,h)=>stock(parent,r,x,y,w,h));
+  partition([...list].sort((a,b)=>b.weight-a.weight||a.id.localeCompare(b.id)),
+    x,y,w,h,r=>r.weight,(r,x,y,w,h)=>stock(parent,r,x,y,w,h));
 }
 function hideTip(){tip.style.display="none";tipAnchor=null}
 function render(){
@@ -243,7 +267,7 @@ function render(){
   if(!rows.length){
     const empty=el("div","empty");
     empty.append(el("strong","",error||"暂无可显示的收盘快照"),
-      el("span","","请替换内嵌 snapshot JSON；页面不请求网络，不生成模拟行情。"));
+      el("span","","未能读取股票池，请重新加载。"));
     if(ignored)empty.append(el("span","",ignored+" 条记录因字段无效或市值非正数未绘制。"));
     chart.append(empty);return;
   }
@@ -256,7 +280,7 @@ function render(){
     b.style.height=titleHeight+"px";b.title="放大 "+g.name+" · "+g.rows.length+" 家";
     b.setAttribute("aria-label",b.title);
     b.append(el("span","",g.name));
-    if(sw>115)b.append(el("small","",g.rows.length+" 家 ›"));
+    if(sw>115)b.append(el("small","",(g.display||pct(g.sum/g.rows.length))+" ›"));
     box.append(b);
     drawStocks(box,g.rows,0,titleHeight,sw,sh-titleHeight);
     chart.append(box);
@@ -270,7 +294,7 @@ function render(){
 function showTip(a){
   const r=a._row;if(!r)return;
   tipAnchor=a;tip.replaceChildren(el("strong","",r.name+" · "+r.id));
-  for(const [label,value] of [["价格",num(r.price)+" 元"],["涨跌幅",pct(r.pct)],["流通市值",num(r.cap)+" 亿元"],["成交额",num(r.amount)+" 亿元"]]){
+  for(const [label,value] of [["价格",num(r.price)+" 元"],["涨跌幅",pct(r.pct)],["流通市值",num(r.cap)+" 亿元"],["成交额",num(r.amount)+" 亿元"],["行情时间",r.stamp||snapshot.date+" 收盘快照"]]){
     const line=el("div","tip-line");line.append(el("span","",label),el("span","",value));tip.append(line);
   }
   tip.style.display="block";
@@ -301,6 +325,63 @@ document.addEventListener("fullscreenchange",()=>{
 });
 if(ignored&&rows.length)$("notice").textContent=ignored+" 条无效记录未绘制；统计仅包含有效记录。";
 syncScope();
+document.addEventListener("animationend",event=>{
+  if(event.animationName==="quote-change")event.target.classList.remove("moved");
+});
+function mergeQuotes(quotes){
+  const moved=new Set();
+  let changed=false;
+  for(const q of quotes){
+    const r=byId.get(q.id);
+    if(Object.keys(q).every(key=>r[key]===q[key]))continue;
+    changed=true;
+    if(r.stamp && dayOf(r)===q.stamp.slice(0,10) && r.pct!==q.pct)moved.add(q.id);
+    Object.assign(r,q);
+    if(dayOf(r)>quoteDay)quoteDay=dayOf(r);
+  }
+  if(!changed)return;
+  // 每个交易日首次加载时确定面积，盘中更新保留位置与行业选择。
+  const relayout=layoutDay!==quoteDay;
+  if(relayout){
+    layoutDay=quoteDay;
+    for(const r of rows)r.weight=r.cap;
+    for(const g of sectors)g.cap=g.rows.reduce((s,r)=>s+r.weight,0);
+    sectors.sort((a,b)=>b.cap-a.cap);
+    render();
+  }
+  for(const a of chart.querySelectorAll(".stock")){
+    paintStock(a,a._row);
+    a.classList.toggle("moved",moved.has(a._row.id));
+  }
+  if(tipAnchor)showTip(tipAnchor);
+  for(const b of $("sector-list").children){
+    const g=groups.get(b.dataset.scope),fresh=g.rows.filter(r=>dayOf(r)===quoteDay);
+    const avg=fresh.length?fresh.reduce((s,r)=>s+r.pct,0)/fresh.length:null;
+    const label=avg===null?"待更新":pct(avg);
+    const change=b.querySelector("small");
+    b.classList.toggle("moved", !relayout && change.textContent!==label);
+    change.textContent=label;change.className=avg===null?"flat":tone(avg);
+    b.title=g.name+" · 等权涨跌幅 "+label+" · "+fresh.length+"/"+g.rows.length+" 家";
+    const option=[...$("scope-select").options].find(o=>o.value===g.name);
+    option.text=g.name+" · "+label;
+    const header=chart.querySelector(".sector-heading[data-scope='"+CSS.escape(g.name)+"'] small");
+    if(header)header.textContent=label+" ›";
+    g.display=label;
+  }
+  updateCounts();
+}
+if(typeof startHeatmapFeed==="function"){
+  startHeatmapFeed(rows,mergeQuotes,({label,latest,received,total})=>{
+    const status=$("feed-status");
+    const coverage=received>0 && received<total?" · "+received+"/"+total+" 家":"";
+    status.textContent=(latest?label:label+" · 内置收盘快照")+coverage;
+    status.title="本轮有效报价 "+received+"/"+total+" 家；交易时段约每 10 秒查询";
+    if(latest){
+      $("date").textContent=latest+" 北京时间";
+      $("date").dateTime=latest.replace(" ","T")+"+08:00";
+    }
+  },snapshot.date);
+}else $("feed-status").textContent="刷新不可用 · 显示收盘快照";
 </script>
 </body>
 </html>
