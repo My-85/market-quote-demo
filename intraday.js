@@ -226,6 +226,7 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
       left,right,top,bottom,unit,
       priceAt: py => high - (py-top)/(bottom-top)*(high-low),
       nearest: localX => {
+        if(!data.length)return null;
         const position=Math.max(0,Math.min(240,Math.round((localX-left)/(right-left)*240)));
         const minute=position<=120 ? 570+position : 780+position-120;
         const clock=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
