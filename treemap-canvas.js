@@ -5,7 +5,7 @@
     const base = document.createElement('canvas'), bg = base.getContext('2d');
     const orders = new Map(), byId = new Map();
     let rows = [], sectors = [], selected = null, hovered = null;
-    let width = 0, height = 0, ratio = 0, sectorName = '';
+    let width = 0, height = 0, ratio = 0, sectorName = '', colorMetric='pct';
     let pointer = null, gesture = null, lastTap = null, touchUntil = 0;
     canvas.style.width = canvas.style.height = '100%';
     canvas.style.display = 'block';
@@ -98,9 +98,9 @@
       bg.fillStyle = '#111827'; bg.fillRect(0, 0, width, height);
       partition(sectors, rect(0, 0, width, height), (s, r) => {
         s.hit = { row: null, sector: s.key, sub: null };
-        const members=Array.from(s.groups.values()).flatMap(group=>group.items).map(item=>item.row).filter(row=>row.current && Number.isFinite(row.pct));
-        const mean=members.length?members.reduce((sum,row)=>sum+row.pct,0)/members.length:null;
-        const suffix=mean===null?"":("  "+(mean>=0?"+":"")+mean.toFixed(2)+"%");
+        const members=Array.from(s.groups.values()).flatMap(group=>group.items).map(item=>item.row).filter(row=>row.current && Number.isFinite(row[colorMetric]));
+        const mean=members.length?members.reduce((sum,row)=>sum+row[colorMetric],0)/members.length:null;
+        const suffix=mean===null?"":("  "+(colorMetric==='pct'&&mean>0?"+":"")+mean.toFixed(2)+"%");
         const body = header(s, r, s.key+(r.w>105?suffix:""), true);
         s.subs = ordered(Array.from(s.groups.values()), JSON.stringify(['subs', s.key]));
         partition(s.subs, body, (g, box) => {
@@ -111,10 +111,8 @@
             item.rect = cell; item.group = g; item.sector = s;
             item.hit = { row: item.row, sector: s.key, sub: g.key };
             byId.set(item.row.id, item);
-            const p = item.row.pct;
-            const colors=p>0?['#80414a','#9b414b','#bb414d','#d2414b','#e3474c']:['#33594c','#307154','#27835a','#16945e','#0a9d63'];
-            bg.fillStyle = !item.row.current || !Number.isFinite(p) || p === 0
-              ? '#535963' : colors[Math.min(4,Math.floor(Math.abs(p)))];
+            const p = item.row[colorMetric];
+            bg.fillStyle = MarketMetrics.colorFor(colorMetric,item.row.current?p:null);
             bg.fillRect(cell.x, cell.y, cell.w, cell.h);
             if (cell.w > 2 && cell.h > 2) {
               bg.strokeStyle = '#18212c'; bg.lineWidth = .7;
@@ -126,7 +124,7 @@
             const two = cell.h >= 30, half = two ? cell.h / 2 : cell.h;
             const font=cell.w>=105&&cell.h>=64?18:12;
             text(item.row.name, rect(cell.x, cell.y, cell.w, half), font, '#fff', true);
-            if (two) text(item.row.current && Number.isFinite(p) ? (p >= 0 ? '+' : '') + p.toFixed(2) + '%' : '—',
+            if (two) text(item.row.current && Number.isFinite(p) ? (colorMetric==='pct' && p>0 ? '+' : '') + p.toFixed(2) + '%' : '—',
               rect(cell.x, cell.y + half, cell.w, half), font-1, '#fff', true);
           });
         });
@@ -235,7 +233,8 @@
     window.addEventListener('resize', resize);
     resize();
     return {
-      draw(input, name, selectedId) {
+      draw(input, name, selectedId, metric='pct') {
+        colorMetric=metric;
         rows = Array.isArray(input) ? input.slice() : [];
         sectorName = name || ''; selected = selectedId;
         if (!resize()) layout();

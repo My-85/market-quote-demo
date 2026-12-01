@@ -24,7 +24,10 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
   var hidden = document.visibilityState === "hidden";
   rows.forEach(function (row) {
     whitelist.set(String(row.id).toLowerCase(), row);
-    if(row.stamp)lastStamp.set(row.id,row.stamp);
+    if(row.stamp){
+      lastStamp.set(row.id,row.stamp);
+      if(!latest || row.stamp>latest)latest=row.stamp;
+    }
   });
 
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
@@ -75,8 +78,8 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
     return Math.min(OFF_MS, Math.max(2000, nextSession(nowMs, p) - nowMs + 1200));
   }
 
-  function parseQuotes(text) {
-    var quotes = new Map(), fresh = null, m;
+  function parseQuotes(text, answered) {
+    var quotes = new Map(), m;
     var re = /v_([A-Za-z0-9]+)\s*=\s*"([^"]*)"/g;
     while ((m = re.exec(text)) !== null) {
       var code = m[1].toLowerCase();
@@ -87,21 +90,21 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
       var stamp;
       try { stamp = normalizeTime(tencentQuoteTime(f[30])); }
       catch (e) { continue; }
-      if (stamp.slice(0, 10) < baseDate) continue;
       var prev = lastStamp.get(row.id);
-      if (prev !== undefined && stamp < prev) continue;
       var price = tencentNumber(f[3]), pct = tencentNumber(f[32]);
       var cap = tencentNumber(f[44]), amount = tencentNumber(f[37]);
-      if (price === null || pct === null || cap === null || amount === null) continue;
-      if (!(price > 0) || !(cap > 0) || amount < 0) continue;
-      lastStamp.set(row.id, stamp);
+      if (!(price > 0) || pct === null) continue;
+      answered.add(row.id);
+      // An out-of-order reply is still a reply. Keep the newer quote on screen.
+      if (stamp.slice(0, 10) < baseDate || (prev && stamp < prev)) continue;
+      if(quotes.has(row.id) && quotes.get(row.id).stamp>stamp)continue;
       quotes.set(row.id, {
         id: row.id, name: f[1] || row.name, stamp: stamp,
-        price: price, pct: pct, cap: cap, amount: amount / 10000
+        price: price, pct: pct, cap:cap>0?cap:null, amount:amount!==null && amount>=0?amount/10000:null,
+        turn:tencentNumber(f[38]), amp:tencentNumber(f[43]), totalCap:tencentNumber(f[45])
       });
-      if (fresh === null || stamp > fresh) fresh = stamp;
     }
-    return { quotes: Array.from(quotes.values()), fresh: fresh };
+    return Array.from(quotes.values());
   }
 
   function isDelayed() {
@@ -118,7 +121,7 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
     var m = p.minutes;
     if (m < 555) return "早盘前";
     if (m <= 690 || (m >= 780 && m <= 900)) {
-      if (received < total) return "响应不完整";
+      if (received < total) return "部分品种未取得有效报价";
       return isDelayed() ? "交易时段行情延迟" : "盘中 · 每 10 秒刷新";
     }
     return m < 780 ? "午休" : "收盘";
@@ -151,17 +154,16 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
     var ctrl = new AbortController();
     controller = ctrl;
     var error = false, received = 0, quotes = [];
+    const answered=new Set();
     try {
-      let next=0;
+      let next=0, queue=urls;
       async function worker(){
-        while(gen===generation && next<urls.length){
-          const url=urls[next++];
+        while(gen===generation && next<queue.length){
+          const url=queue[next++];
           try{
             const response=await tencentText(url,ctrl.signal);
             if(gen!==generation)return;
-            const parsed=parseQuotes(response.text);
-            quotes.push(...parsed.quotes);
-            if(parsed.fresh && (!latest || parsed.fresh>latest))latest=parsed.fresh;
+            quotes.push(...parseQuotes(response.text,answered));
           }catch(e){
             if(ctrl.signal.aborted)return;
             error=true;
@@ -170,7 +172,14 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
       }
       await Promise.all(Array.from({length:Math.min(4,urls.length)},worker));
       if (gen !== generation) return;
-      received = quotes.length;
+      if (answered.size && answered.size<total){
+        const missing=rows.filter(r=>!answered.has(r.id));
+        queue=[];next=0;
+        for(let i=0;i<missing.length;i+=100)queue.push("https://qt.gtimg.cn/q="+missing.slice(i,i+100).map(r=>r.id).join(","));
+        await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+        if(gen!==generation)return;
+      }
+      received = answered.size;
       error=error && !received;
       if (received) backoff = TRADING_MS;
     } catch (e) {
@@ -179,8 +188,15 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
     }
     if (gen !== generation) return;
     controller = null;
-    if (quotes.length) onBatch(quotes);
-    onStatus({ label: label(error, received), latest: latest, received: received, total: total });
+    if (quotes.length) {
+      quotes.forEach(q=>{
+        lastStamp.set(q.id,q.stamp);
+        if(!latest || q.stamp>latest)latest=q.stamp;
+      });
+      onBatch(quotes);
+    }
+    onStatus({ label: label(error, received), latest, received, total,
+      retained:Math.max(0,received-quotes.length),missing:rows.filter(r=>!answered.has(r.id)).map(r=>r.id) });
     if (error || !received) {
       schedule(gen, Math.max(nextDelay(), backoff));
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);

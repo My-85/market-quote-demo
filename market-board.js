@@ -30,7 +30,7 @@
       cap: number(a[4]), weight: Math.max(0, number(a[4]) || 0),
       price: number(a[5]), pct: number(a[6]), amount: number(a[7]),
       stamp: stamp(a[8]), flags: Number(a[9]) || 0,
-      current: false, moved: false
+      turn:number(a[10]),amp:number(a[11]),totalCap:number(a[12]),current: false, moved: false
     }));
     const byId = new Map(rows.map(row => [row.id, row]));
     const markets = [
@@ -46,6 +46,8 @@
     const marketRows = new Map(markets.map(([key, , test]) => [key, rows.filter(test)]));
     let latestDay = rows.reduce((d, r) => r.stamp.slice(0, 10) > d ? r.stamp.slice(0, 10) : d, '');
     let market = 'all', sector = '', scoped = [], groups = new Map();
+    let replayFrame=null, colorKey='pct', areaKey='cap', liveStatus='载入行情';
+    const metrics=window.MarketMetrics;
     let active = null, pinned = false, inside = false, pointer = null;
     let closeTimer, miniTimer, aborter, miniToken = 0, miniKey = '';
     let listKey = '', peerNodes = new Map(), frame = 0, optionsBuilt = false;
@@ -60,7 +62,9 @@
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        map.draw(scoped.filter(r => r.weight > 0), sector, active?.row?.id || null);
+        const colorMetric=replayFrame?'pct':colorKey,areaMetric=replayFrame?'equal':areaKey;
+        for(const row of scoped)row.weight=metrics.areaValue(areaMetric,row);
+        map.draw(scoped.filter(r=>r.weight>0 && (!replayFrame||r.current)),sector,active?.row?.id||null,colorMetric);
         map.highlight(active?.row?.id || null);
         let up = 0, flat = 0, down = 0, missing = 0, asof = '';
         for (const r of scoped) {
@@ -70,8 +74,10 @@
           else if (r.pct < 0) down++;
           else flat++;
         }
-        text('breadth', `涨 ${up} · 平 ${flat} · 跌 ${down} · 缺报 ${missing} · 共 ${scoped.length} 只`);
-        text('asof', asof ? `行情截至 ${asof}（北京时间）` : '暂无行情时间');
+        text('breadth', `涨 ${up} · 平 ${flat} · 跌 ${down} · ${replayFrame?'历史未收录':'缺报'} ${missing} · 共 ${scoped.length} 只`);
+        text('asof', replayFrame ? '复盘 '+replayFrame.date+' '+replayFrame.time :
+          asof ? `行情截至 ${asof}（北京时间）` : '暂无行情时间');
+        if(replayFrame)text('status','历史盘面 · '+(scoped.length-missing)+'/'+scoped.length+' 只');
         if (active && !panel.hidden) renderTip(false);
       });
     }
@@ -142,6 +148,7 @@
     }
 
     function mini(row) {
+      if(replayFrame){stopMini();drawCandles([]);text('tip-mini-status','历史快照 · 个股详情链接打开当前行情');return;}
       const key = row?.stamp ? `${row.id}|${row.stamp.slice(0, 10)}` : '';
       if (key && key === miniKey) return;
       stopMini();
@@ -271,7 +278,7 @@
         clearTimeout(closeTimer);
         if (event && finite(event.clientX)) pointer = { x: event.clientX, y: event.clientY };
         active = {
-          row: hit.row ? byId.get(hit.row.id) || hit.row : null,
+          row: hit.row,
           sector: hit.sector || hit.row?.sector || '未分类',
           sub: hit.sub || null
         };
@@ -282,7 +289,7 @@
         if (!hit?.row) return;
         if (event && finite(event.clientX)) pointer = { x: event.clientX, y: event.clientY };
         pinned = false;
-        choose(byId.get(hit.row.id) || hit.row, false);
+        choose(hit.row, false);
         pinned = true;
       },
       onSector(name) { navigate(market, name || ''); },
@@ -322,6 +329,12 @@
         select.value = sector;
       }
       scoped = available.filter(r => !sector || r.sector === sector);
+      if(replayFrame)scoped=scoped.map(r=>{
+        const q=replayFrame.quotes.get(r.id),valid=q?.price>0&&Number.isFinite(q.pct);
+        return {...r,cap:null,totalCap:null,amount:null,turn:null,amp:null,moved:false,
+          price:valid?q.price:null,pct:valid?q.pct:null,current:valid,
+          stamp:valid?replayFrame.date+' '+replayFrame.time+':00':''};
+      });
       groups = new Map();
       for (const r of scoped) {
         const keys = new Set([groupKey(r.sector, null), groupKey(r.sector, r.sub || null)]);
@@ -406,8 +419,35 @@
     });
     $('stock-go')?.addEventListener('click', findStock);
 
+    function paintControls(){
+      const color=replayFrame?'pct':colorKey,area=replayFrame?'equal':areaKey;
+      for(const [id,list,key] of [['color-options',metrics.colors,color],['area-options',metrics.areas,area]]){
+        const box=$(id);
+        for(const m of list){
+          let input=box.querySelector('input[value="'+m.key+'"]');
+          if(!input){
+            const label=document.createElement('label');
+            input=document.createElement('input');input.type='radio';input.name=id;input.value=m.key;
+            input.onchange=()=>{if(id==='color-options')colorKey=m.key;else areaKey=m.key;paintControls();redraw();};
+            label.append(input,m.label);box.append(label);
+          }
+          input.checked=m.key===key;input.disabled=!!replayFrame&&m.key!==key;
+          input.parentElement.title=input.disabled?'此历史快照仅提供价格与涨跌幅':'';
+        }
+      }
+      const name=(arr,k)=>arr.find(m=>m.key===k).label;
+      text('legend-title',name(metrics.colors,color)+'色阶 · '+(area==='equal'?'个股等面积':'面积按'+name(metrics.areas,area)));
+      $('bins').replaceChildren(...metrics.bins(color).concat({label:'无数据',color:metrics.noDataColor}).map(b=>{
+        const chip=document.createElement('span');chip.textContent=b.label;chip.style.backgroundColor=b.color;return chip;
+      }));
+    }
+    startIndexStrip($('indices'));
     updateCurrent();
-    applyScope();
+    const replay=createReplayControls(frame=>{
+      replayFrame=frame;
+      text('status',frame?'载入复盘':liveStatus);
+      paintControls();applyScope();
+    });
     try {
       startHeatmapFeed(rows, batch => {
         moved.forEach(r => { r.moved = false; });
@@ -416,7 +456,7 @@
           const row = byId.get(quote.id), time = stamp(quote.stamp);
           if (!row || !time || (row.stamp && time < row.stamp)) continue;
           const oldPct = row.pct, oldDay=row.stamp.slice(0,10);
-          for (const key of ['price', 'pct', 'cap', 'amount']) {
+          for (const key of ['price', 'pct', 'cap', 'amount','amp','turn','totalCap']) {
             if (Object.prototype.hasOwnProperty.call(quote, key)) row[key] = number(quote[key]);
           }
           if (quote.name) row.name = String(quote.name);
@@ -427,17 +467,22 @@
           if (time.slice(0, 10) > latestDay) latestDay = time.slice(0, 10);
         }
         updateCurrent();
-        redraw();
+        if(!replayFrame)redraw();
       }, status => {
         const latest = stamp(status?.latest);
         const day = latest.slice(0, 10) ||
           String(status?.latest || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || '';
         if (day > latestDay) { latestDay = day; updateCurrent(); redraw(); }
-        text('status', [
+        liveStatus=[
           status?.label || '行情更新',
           finite(status?.received) && finite(status?.total) ? `${status.received}/${status.total}` : '',
           latest ? '' : '内置快照'
-        ].filter(Boolean).join(' · '));
+        ].filter(Boolean).join(' · ');
+        if(!replayFrame)text('status',liveStatus);
+        $('status').title=replayFrame?'历史数据来自所选时点':
+          (status?.missing?.length?'本轮未取得有效报价：'+status.missing.slice(0,20).join('、'):
+          '本轮有效响应 '+status.received+' 只；其中保留较新报价 '+(status.retained||0)+' 只');
+        if(latest && status.received>0)replay.record(rows,latest);
       }, snapshot.date);
     } catch (_) {
       text('status', '行情订阅失败，当前显示首屏快照');
