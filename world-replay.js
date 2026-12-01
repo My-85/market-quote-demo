@@ -171,7 +171,7 @@
       renderBadge();
     };
 
-    if (new URLSearchParams(location.search).has("symbol")) return;
+    if (new URLSearchParams(location.search).has("symbol") || !["us","fx"].includes(market())) return;
     resolveRoot().then(function (res) {
       state.root = res.root;
       state.manifest = res.manifest;

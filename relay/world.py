@@ -872,6 +872,62 @@ class FxAdapter(MarketAdapter):
 # --------------------------------------------------------------------------- #
 # Hub：后台批量轮询 + 两个市场适配器
 # --------------------------------------------------------------------------- #
+# Symbols follow the provider's front-contract series or USD spot composite.
+_GLOBAL_ASSETS = {
+    "globalfutures": [
+        ("GC=F", "黄金期货", "金属", "纽约商品交易所", "美元/金衡盎司"),
+        ("SI=F", "白银期货", "金属", "纽约商品交易所", "美元/金衡盎司"),
+        ("HG=F", "铜期货", "金属", "纽约商品交易所", "美元/磅"),
+        ("PL=F", "铂金期货", "金属", "纽约商业交易所", "美元/金衡盎司"),
+        ("CL=F", "西得州原油期货", "能源", "纽约商业交易所", "美元/桶"),
+        ("BZ=F", "布伦特原油期货", "能源", "纽约商业交易所", "美元/桶"),
+        ("NG=F", "天然气期货", "能源", "纽约商业交易所", "美元/百万英热单位"),
+        ("RB=F", "汽油期货", "能源", "纽约商业交易所", "美元/加仑"),
+        ("ZC=F", "玉米期货", "农产品", "芝加哥期货交易所", "美分/蒲式耳"),
+        ("ZS=F", "大豆期货", "农产品", "芝加哥期货交易所", "美分/蒲式耳"),
+        ("ZW=F", "小麦期货", "农产品", "芝加哥期货交易所", "美分/蒲式耳"),
+        ("KC=F", "咖啡期货", "农产品", "美国洲际交易所", "美分/磅"),
+        ("SB=F", "原糖期货", "农产品", "美国洲际交易所", "美分/磅"),
+        ("ES=F", "标普500指数期货", "股指", "芝加哥商业交易所", "指数点"),
+        ("NQ=F", "纳斯达克100指数期货", "股指", "芝加哥商业交易所", "指数点"),
+        ("ZN=F", "十年期美债期货", "利率", "芝加哥期货交易所", "点（面值百分比）"),
+        ("ZB=F", "长期美债期货", "利率", "芝加哥期货交易所", "点（面值百分比）"),
+    ],
+    "crypto": [
+        ("BTC-USD", "比特币", "加密资产", "美元综合报价", "美元/BTC"),
+        ("ETH-USD", "以太坊", "加密资产", "美元综合报价", "美元/ETH"),
+        ("SOL-USD", "索拉纳", "加密资产", "美元综合报价", "美元/SOL"),
+        ("BNB-USD", "币安币", "加密资产", "美元综合报价", "美元/BNB"),
+        ("XRP-USD", "瑞波币", "加密资产", "美元综合报价", "美元/XRP"),
+        ("ADA-USD", "艾达币", "加密资产", "美元综合报价", "美元/ADA"),
+        ("DOGE-USD", "狗狗币", "加密资产", "美元综合报价", "美元/DOGE"),
+        ("LTC-USD", "莱特币", "加密资产", "美元综合报价", "美元/LTC"),
+        ("BCH-USD", "比特币现金", "加密资产", "美元综合报价", "美元/BCH"),
+        ("LINK-USD", "Chainlink（预言机代币）", "加密资产", "美元综合报价", "美元/LINK"),
+        ("AVAX-USD", "雪崩（Avalanche）", "加密资产", "美元综合报价", "美元/AVAX"),
+        ("DOT-USD", "波卡", "加密资产", "美元综合报价", "美元/DOT"),
+    ],
+}
+
+
+class GlobalAssetAdapter(MarketAdapter):
+    quote_sources = ("yahoo",)
+
+    def __init__(self, client, market):
+        self.market = market
+        super().__init__(client)
+
+    def build_universe(self):
+        return [dict(symbol=s, name=n, group=g, exchange=e, unit=u, currency="USD")
+                for s, n, g, e, u in _GLOBAL_ASSETS[self.market]]
+
+    def _yahoo_symbol(self, symbol):
+        return symbol
+
+    def _history_source_names(self, period):
+        return self.quote_sources
+
+
 class WorldHub:
     def __init__(self, client: httpx.AsyncClient, poll_seconds: float = _QUOTE_POLL_SECONDS,
                  owns_client: bool = False):
@@ -880,6 +936,7 @@ class WorldHub:
         self.owns_client = owns_client
         self.us = UsAdapter(client)
         self.fx = FxAdapter(client)
+        self.assets = {m: GlobalAssetAdapter(client, m) for m in _GLOBAL_ASSETS}
         self._poller: Optional[asyncio.Task] = None
         self._closed = False
 
@@ -944,7 +1001,9 @@ def _adapter_for(hub: WorldHub, market: str) -> MarketAdapter:
         return hub.us
     if market == "fx":
         return hub.fx
-    raise HTTPException(404, "market 必须为 us 或 fx")
+    if market in hub.assets:
+        return hub.assets[market]
+    raise HTTPException(404, "不支持的市场")
 
 
 @router.get("/api/world/{market}/board")

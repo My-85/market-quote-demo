@@ -541,7 +541,7 @@
 
     section.className = "quote-assistant";
     help.id = id + "-help";
-    help.textContent = "可询问价格、涨跌、盘口、持仓量或指标信息。";
+    help.textContent = options.help || "可询问价格、涨跌、盘口、持仓量或指标信息。";
     input.type = "text";
     input.name = "question";
     input.maxLength = 160;
@@ -645,7 +645,9 @@
 
         let result;
         const analysisBars = reload ? q.analysisBars : bars;
-        if (own(DEFAULT_PERIOD, request.intent)) {
+        if (options.answer) {
+          result = await options.answer(q, request, activeController.signal);
+        } else if (own(DEFAULT_PERIOD, request.intent)) {
           const askedLong=/做多|开多|买入/.test(question);
           if(request.timeframe==="4h" || (request.intent==="rsi"&&!request.timeframe)){
             if(request.intent==="rsi"&&!askedLong)result=indicatorAnswer(q,request,analysisBars);

@@ -51,7 +51,7 @@
     box.append(node("div", {}, `最近${bars.length}根 · 高 ${fmt(high)} · 低 ${fmt(low)}`));
     const svg = node("svg", {
       viewBox: "0 0 360 172", width: "100%", height: 172,
-      role: "img", "aria-label": `期货蜡烛图，最高${fmt(high)}，最低${fmt(low)}`
+      role: "img", "aria-label": `行情蜡烛图，最高${fmt(high)}，最低${fmt(low)}`
     }, undefined, true);
     svg.append(node("title", {}, "红色上涨，绿色下跌，灰色平盘", true));
     const span = high - low || Math.max(Math.abs(high) * 0.01, 1);
@@ -102,7 +102,7 @@
     instances.delete(host);
     host.replaceChildren();
   }
-  function attach(host, row) {
+  function attach(host, row, loadBars) {
     clear(host);
     const secid = row?.secid, key = String(secid);
     const s = { live: true, job: null };
@@ -117,7 +117,9 @@
         if (secid == null || key === "") throw new Error("缺少合约标识");
         let bars = getCached(key);
         if (!bars) {
-          const data = {bars:await MarketFrames.load(row.symbol,"daily",job.controller.signal)};
+          const history = loadBars ? await loadBars(row.symbol, job.controller.signal)
+            : await MarketFrames.load(row.symbol, "daily", job.controller.signal);
+          const data = {bars: history};
           if (!current()) return;
           bars = normalize(data);
           putCached(key, bars);

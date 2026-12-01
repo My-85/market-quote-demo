@@ -100,19 +100,8 @@ body.world-detail{display:block;height:auto;min-height:100dvh;background:#f3f6fa
 .world-detail #chart-axis-wrap{max-width:920px;margin:auto}
 .world-detail #detail-back{white-space:nowrap}
 
-/* 行情问答 */
-.qa{position:fixed;right:14px;bottom:14px;z-index:30;width:min(360px,calc(100vw - 28px));background:#1a212b;border:1px solid #3b4655;border-radius:10px;box-shadow:0 10px 34px #0009;color:#e6ebf3;color-scheme:dark}
-.qa-head{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid #323945;font-size:14px}
-.qa-head button{border:0;background:transparent;color:#a6afbc;font-size:16px;padding:0 4px;line-height:1}
-.qa-head button:hover{background:transparent;color:white}
-.qa form{display:flex;gap:6px;padding:10px 12px 4px}
-.qa input{flex:1;min-width:0;padding:7px 9px}
-.qa button{padding:7px 12px;background:#204c75;border-color:#204c75;color:white}
-.qa button:hover{background:#2a5d8f;color:white}
-.qa-answer{padding:6px 12px 12px;font-size:13px;line-height:1.65;color:#cfd8e4;font-variant-numeric:tabular-nums;max-height:52dvh;overflow:auto;white-space:pre-wrap}
-.qa-answer:empty{display:none}
-.qa-answer .up{color:#ff8685}.qa-answer .down{color:#55d799}
-
+.hover{width:min(330px,95%);max-width:none;background:#171e28;z-index:12}
+#asset-markets{display:flex;flex-wrap:wrap;gap:5px}\n#asset-markets a{padding:5px 8px;border:1px solid var(--line);border-radius:4px;color:#cbd7e7;text-decoration:none}\n#asset-markets a[aria-current]{background:#3b516b;color:white}\n.hover-chart{min-height:252px;color:#e6ebf3}
 @media(max-width:760px){
   .workspace{display:flex;flex-direction:column}
   aside{padding:6px 8px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}

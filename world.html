@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>全球全景 · 行情中心</title>
+<meta name="market-intent-endpoint" content="https://my85-market-quote-relay.onrender.com/api/ai/intent">
 <link rel="stylesheet" href="./market-shell.css?v=charts-2">
-<link rel="stylesheet" href="./world.css?v=detail-1">
+<link rel="stylesheet" href="./world.css?v=global-cn-1">
 <style>
 /* 世界回放 / RSI 告警 控件（局部新增，深色主题，避免改动 world.css） */
 .world-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -43,20 +44,24 @@
     <a href="./heatmap.html">A股全景</a>
     <a href="./futures-map.html">期货全景</a>
     <a href="./world.html?market=us">美股全景</a>
-    <a href="./world.html?market=fx">外汇全景</a>
+    <a href="./world.html?market=fx">外汇及全球资产</a>
   </nav>
   <div class="stamp">
     <a id="detail-back" hidden>返回全景</a>
     <time id="asof">载入中</time>
     <span id="status" role="status">载入行情</span>
     <button id="refresh" type="button" title="立即刷新">刷新</button>
-    <button id="qa-toggle" type="button" title="行情问答">问答</button>
     <button id="full" type="button" title="全屏">全屏</button>
   </div>
 </header>
 
 <div class="workspace">
   <aside aria-label="市场筛选">
+    <nav id="asset-markets" aria-label="市场类别" hidden>
+      <a data-market="fx" href="./world.html?market=fx">外汇货币对</a>
+      <a data-market="globalfutures" href="./world.html?market=globalfutures">国际期货</a>
+      <a data-market="crypto" href="./world.html?market=crypto">加密资产</a>
+    </nav>
     <p class="caption">分组维度</p>
     <fieldset>
       <legend>分组</legend>
@@ -78,7 +83,8 @@
       <legend>色彩代表</legend>
       <label><input type="radio" name="colormetric" value="pct" checked> 涨跌幅</label>
       <label><input type="radio" name="colormetric" value="amp"> 涨跌幅绝对值</label>
-      <p class="hint">红涨绿跌，色阶为 ±0.5/1/2% 细分档。</p>
+      <p id="name-note" class="hint" hidden>中文名称含参考译名，证券身份以代码和英文原名为准。</p>
+    <p class="hint">红涨绿跌，色阶为 ±0.5/1/2% 细分档。</p>
     </fieldset>
 
     <fieldset>
@@ -154,14 +160,7 @@
   <div id="chart-note" class="chart-note"></div>
 </section>
 
-<section id="qa" class="qa" hidden aria-label="行情问答">
-  <div class="qa-head"><strong>行情问答</strong><button id="qa-close" type="button" aria-label="关闭">×</button></div>
-  <form id="qa-form">
-    <input id="qa-input" list="stock-options" placeholder="如：AAPL 或 苹果 的 RSI / 异常" autocomplete="off">
-    <button type="submit">提问</button>
-  </form>
-  <div id="qa-answer" class="qa-answer" aria-live="polite"></div>
-</section>
+<section id="assistant"></section>
 
 <dialog id="wr-dialog">
   <div class="wr-dialog-head"><strong>历史回放</strong><button id="wr-close" type="button" aria-label="关闭">×</button></div>
@@ -191,7 +190,10 @@
 <script src="./signals.js?v=charts-2"></script>
 <script src="./world-signals.js?v=world-2"></script>
 <script src="./treemap-canvas.js?v=charts-2"></script>
-<script src="./world.js?v=detail-1"></script>
-<script src="./world-replay.js?v=detail-1"></script>
+<script src="./futures-preview.js?v=global-preview-1"></script>
+<script src="./quote-assistant.js?v=global-assistant-1"></script>
+<script src="./assistant-dock.js"></script>
+<script src="./world.js?v=global-cn-1"></script>
+<script src="./world-replay.js?v=global-cn-1"></script>
 </body>
 </html>
