@@ -48,6 +48,14 @@
   /* ---------- 市场与接口 ---------- */
   const isLocal = () => /^(localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i.test(location.hostname);
   const API = isLocal() ? "/api/world" : "https://my85-market-quote-relay.onrender.com/api/world";
+  async function savedPacket(path,signal) {
+      const res = await fetch("./world-cache/" + encodeURIComponent(path) + ".json.gz", {signal});
+      if (!res.ok) throw Error("无可用归档");
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const stream = new Blob([bytes]).stream();
+      const body = bytes[0] === 31 && bytes[1] === 139 ? stream.pipeThrough(new DecompressionStream("gzip")) : stream;
+      return new Response(body).json();
+  }
   async function marketData(url, path, period, signal) {
     const deadline = AbortSignal.timeout(10000);
     try {
@@ -58,12 +66,7 @@
       throw Error(packet.warning || "行情源暂无数据");
     } catch (error) {
       if (signal?.aborted) throw error;
-      const res = await fetch("./world-cache/" + encodeURIComponent(path) + ".json.gz", {signal});
-      if (!res.ok) throw error;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      const stream = new Blob([bytes]).stream();
-      const body = bytes[0] === 31 && bytes[1] === 139 ? stream.pipeThrough(new DecompressionStream("gzip")) : stream;
-      const cached = await new Response(body).json();
+      const cached = await savedPacket(path,signal);
       const packet = period ? cached[period] : cached;
       if (!packet) throw error;
       return {...packet, warning:"已保存快照 · 采集时间 " + fmtTime(packet.recorded_at)};
@@ -96,16 +99,17 @@
   const venueNames = {NASDAQ:"纳斯达克", NYSE:"纽约证券交易所", "NYSE Arca":"纽交所群岛交易所",
     AMEX:"纽交所美国交易所", CBOE:"芝加哥期权交易所", IEX:"投资者交易所", US:"交易所未注明"};
   let labels = {};
-  const labelsReady = market === "us" ? fetch("./us-labels.json?v=1").then(r => {
+  const labelsReady = market === "us" ? fetch("./us-labels.json?v=2").then(r => {
     if (!r.ok) throw Error("美股名称表加载失败");
     return r.json();
   }).then(data => { labels = data; }) : Promise.resolve();
   function localizedRows(rows) {
+    if (market === "fx") return rows.map(r => ({...r, exchange:r.exchange === "OTC" ? "场外市场" : r.exchange}));
     if (market !== "us") return rows;
     return rows.map(row => {
-      const [chinese, venue, sector] = labels[row.symbol] || [];
+      const [chinese, venue, sector, kind, finance] = labels[row.symbol] || [];
       const group = sector || row.group;
-      return {...row, englishName:row.name, chineseName:chinese,
+      return {...row, kind:kind || "类型待核实", finance:finance || "细分待核实", englishName:row.name, chineseName:chinese,
         name: (chinese || "暂无中文译名") + " · " + row.name.trim(),
         exchange: venueNames[venue || row.exchange] || "交易所未注明",
         group: sectorNames[group] || (/^[一-龥]+$/.test(group) ? group : "未分类")};
@@ -157,14 +161,14 @@
 
   /* ---------- 分组 / 行映射 ---------- */
   const groupOf = (r) => (groupDim === "exchange" ? (r.exchange || "未分类") : (r.group || "未分类"));
-  const subOf = (r) => (groupDim === "exchange" ? (r.group || "未分类") : (r.exchange || "未分类"));
+  const subOf = (r) => market === "us" && groupDim === "group" && r.group === "金融" ? r.finance : (groupDim === "exchange" ? (r.group || "未分类") : (r.exchange || "未分类"));
 
   function toMapRow(r, idx) {
     const price = num(r.price), prev = num(r.previous), pct = num(r.change_pct);
     const vol = Math.max(0, num(r.volume) || 0);
     return {
       id: String(r.symbol != null ? r.symbol : "row" + idx),
-      name: String(r.name || r.symbol || "未命名"),
+      name: market === "fx" ? r.symbol.slice(0,3) + "/" + r.symbol.slice(3) : String(r.name || r.symbol || "未命名"),
       sector: groupOf(r), sub: subOf(r),
       weight: areaKey === "equal" ? 1 : areaKey === "cap" ? Math.max(0, num(r.market_cap) || 0) : vol,
       pct, amp: pct == null ? null : Math.abs(pct), current: price != null && price > 0, moved: false,
@@ -173,9 +177,42 @@
   }
 
   /* ---------- 分组导航 ---------- */
+  let securityKind = "", financeKind = "";
+  function kindRows() {
+    return securityKind ? rawRows.filter(r => r.kind === securityKind) : rawRows;
+  }
+  function visibleRows() {
+    return kindRows().filter(r => (groupFilter === "all" || groupOf(r) === groupFilter)
+      && (!financeKind || r.finance === financeKind));
+  }
+  function updateSelect(id, label, rows, field, value) {
+    const select = $(id), counts = new Map();
+    for (const row of rows) counts.set(row[field], (counts.get(row[field]) || 0) + 1);
+    select.replaceChildren(new Option(label, ""));
+    for (const [item,n] of [...counts].sort((a,b) => b[1]-a[1])) {
+      select.add(new Option(item + " (" + n + ")", item));
+    }
+    select.value = counts.has(value) ? value : "";
+    return select.value;
+  }
+  function redraw() {
+    renderGroups(); renderMap(); renderSummary(); renderBreadth();
+  }
+  function selectGroup(group) {
+    groupFilter = group;
+    financeKind = "";
+    redraw();
+  }
   function renderGroups() {
     const counts = new Map();
-    for (const r of rawRows) {
+    if (market === "us") {
+      securityKind = updateSelect("#security-kind","全部证券类型",rawRows,"kind",securityKind);
+      const showFinance = groupDim === "group" && groupFilter === "金融";
+      $("#finance-filter").hidden = !showFinance;
+      financeKind = showFinance ? updateSelect("#finance-kind","全部金融子行业",
+        kindRows().filter(r => r.group === "金融"),"finance",financeKind) : "";
+    }
+    for (const r of kindRows()) {
       const g = groupOf(r);
       counts.set(g, (counts.get(g) || 0) + 1);
     }
@@ -189,30 +226,29 @@
       const c = document.createElement("small"); c.textContent = count;
       b.append(s, c);
       b.setAttribute("aria-pressed", String(groupFilter === g));
-      b.addEventListener("click", () => { groupFilter = g; renderGroups(); renderMap(); });
+      b.addEventListener("click", () => { selectGroup(g); });
       nav.appendChild(b);
     };
-    mk("全部", "all", rawRows.length);
+    mk("全部", "all", kindRows().length);
     for (const [g, c] of groups) mk(g, g, c);
   }
 
   /* ---------- 热力图 ---------- */
   function renderMap() {
     if (!map) return;
-    const rows = rawRows.map(toMapRow);
-    const filtered = groupFilter === "all" ? rows : rows.filter((r) => r.sector === groupFilter);
+    const filtered = visibleRows().map(toMapRow);
     map.draw(filtered, groupFilter === "all" ? marketLabel : groupFilter, selectedRow ? String(selectedRow.symbol) : null, colorKey);
     text($("#scope-title"), groupFilter === "all" ? marketLabel : marketLabel + " · " + groupFilter);
   }
 
   /* ---------- 摘要 / 广度 ---------- */
   function renderSummary() {
-    const box = $("#summary");
+    const rows = visibleRows(), box = $("#summary");
     box.replaceChildren();
-    if (!rawRows.length) { box.textContent = "暂无数据"; return; }
+    if (!rows.length) { box.textContent = "暂无数据"; return; }
     let up = 0, down = 0, flat = 0, sum = 0, cnt = 0;
     const ranked = [];
-    for (const r of rawRows) {
+    for (const r of rows) {
       const p = num(r.change_pct);
       if (p == null) continue;
       sum += p; cnt++;
@@ -230,23 +266,23 @@
       box.appendChild(w);
     };
     const avg = cnt ? sum / cnt : null;
-    cell("品种", rawRows.length, "");
+    cell(market === "us" ? "证券代码" : "品种", rows.length, "");
     cell("上涨", up, "up");
     cell("下跌", down, "down");
     cell("平盘", flat, "flat");
     cell("平均涨跌", avg == null ? "—" : signed(avg, 2) + "%", signCls(avg));
     if (ranked.length) {
       const top = ranked[0], worst = ranked[ranked.length - 1];
-      cell("领涨", esc(top.name) + " " + fmtPct(num(top.change_pct)), "up");
-      cell("领跌", esc(worst.name) + " " + fmtPct(num(worst.change_pct)), "down");
+      cell("领涨", top.name + " " + fmtPct(num(top.change_pct)), "up");
+      cell("领跌", worst.name + " " + fmtPct(num(worst.change_pct)), "down");
     }
   }
 
   function renderBreadth() {
-    const box = $("#breadth");
+    const rows = visibleRows(), box = $("#breadth");
     box.replaceChildren();
     let up = 0, down = 0, flat = 0, sum = 0, cnt = 0;
-    for (const r of rawRows) {
+    for (const r of rows) {
       const p = num(r.change_pct);
       if (p == null) continue;
       sum += p; cnt++;
@@ -299,13 +335,14 @@
     const box = $("#hover");
     if (!h || !h.row) { box.hidden = true; return; }
     const r = h.row;
-    box.innerHTML = "<strong>" + esc(r.name) + "</strong>" +
+    box.innerHTML = "<strong>" + esc(r._r.name) + (market === "fx" ? " · " + esc(r.name) : "") + "</strong>" +
       "<div>" + esc(h.sector) + " / " + esc(h.sub) + "</div>" +
       "<div>价格 " + fmt(r.price, priceDec(r.price, market)) + (additionalMarket ? esc(r._r.unit) : priceUnit) +
       " · 涨跌 <span class=\"" + signCls(r.pct) + "\">" + fmtPct(r.pct) + "</span></div>";
     const info = document.createElement("div");
     info.textContent = "昨收 " + fmt(r.prev, priceDec(r.prev, market)) + " · " +
       (replayActive ? "历史快照 " + replayLabel : "行情时间 " + fmtTime(r._r.source_time));
+    if (r._r.archived) info.textContent += " · 归档报价";
     box.append(info);
     if (!replayActive) {
       const chart = document.createElement("div");
@@ -360,6 +397,7 @@
         ["总市值", num(raw.market_cap) == null ? "—" : fmtVol(num(raw.market_cap)) + "美元", null]
       ]),
       ["交易所", String(raw.exchange || "—"), null],
+      ...(market === "us" ? [["证券类型",raw.kind,null],["行业",raw.group === "金融" ? raw.group + " · " + raw.finance : raw.group,null]] : []),
       ["盘口深度", "此数据源未提供五档", null],
       ["行情时间", fmtTime(raw.source_time), null]
     ];
@@ -633,6 +671,7 @@
         setStatus("当前行情中未找到 " + detailSymbol);
         return;
       }
+      if (row.archived) setStatus("归档报价 · 采集时间 " + fmtTime(row.recorded_at));
       document.title = row.name + " (" + row.symbol + ") · " + centerName;
       openInspector(row);
       text($("#tip-path"), row.symbol + " · " + groupOf(row) + " · " + subOf(row));
@@ -655,16 +694,38 @@
     renderMap();
   }
 
+  let archiveBoard;
+  function getArchiveBoard() {
+    return archiveBoard ||= savedPacket(market).catch(() => { archiveBoard = null; return null; });
+  }
+  async function fullBoard(signal) {
+    if (market === "us") return marketData(API + "/us/board", market, null, signal);
+    const [saved, latest] = await Promise.all([getArchiveBoard(), marketData(API + "/" + market + "/board", market, null, signal)]);
+    if (!saved) return latest;
+    const map = new Map(saved.rows.map(r => [r.symbol, {...r, archived:true}]));
+    if (!latest.recorded_at) for (const r of latest.rows) {
+      if (r.price != null || !map.has(r.symbol)) map.set(r.symbol,r);
+    }
+    const rows = [...map.values()];
+    const count = rows.filter(r => r.archived).length;
+    return {...latest,rows,warning:[latest.warning, count ? count + " 个标的使用归档报价" : ""].filter(Boolean).join(" · ")};
+  }
   function fetchBoard() {
     const gen = ++boardGen;
     if (boardCtrl) boardCtrl.abort();
     boardCtrl = new AbortController();
-    marketData(API + "/" + market + "/board", market, null, boardCtrl.signal)
+    if (market !== "us" && !rawRows.length) {
+      getArchiveBoard().then(saved => {
+        if (gen === boardGen && saved && !rawRows.length) applyBoard({...saved,
+          rows:saved.rows.map(r => ({...r,archived:true})), warning:"已载入归档，正在检查最新报价"});
+      });
+    }
+    fullBoard(boardCtrl.signal)
       .then((d) => { if (gen === boardGen) applyBoard(d); })
       .catch((err) => {
         if (err && err.name === "AbortError") return;
         if (gen !== boardGen) return;
-        setStatus("行情获取失败：" + err.message);
+        setStatus((rawRows.length ? "保留归档；" : "") + "行情获取失败：" + err.message);
         text($("#src"), "数据源：获取失败 · " + API);
       });
   }
@@ -718,6 +779,13 @@
   /* ---------- 事件 / 初始化 ---------- */
   function init() {
     const want = "world.html?market=" + market;
+    if (market === "us") {
+      $("#scope-caption").textContent = "市场范围 · 证券代码数";
+      $("#security-filter").hidden = false;
+      $("#security-kind").onchange = e => { securityKind = e.target.value; redraw(); };
+      $("#finance-kind").onchange = e => { financeKind = e.target.value; redraw(); };
+    }
+    if (market === "globalfutures" && !detailSymbol) mountWorldContracts(API);
     $("#name-note").hidden = market !== "us";
     $("#asset-markets").hidden = market === "us";
     for (const link of $("#asset-markets").querySelectorAll("a")) {
@@ -745,7 +813,7 @@
     } else map = window.createMarketMap($("#map"), {
       onHover: showHover,
       onSelect: (h, e) => { if (h && h.row) { selectedRow = h.row._r; map.highlight(h.row.id); showHover(h, e); assistant.reset(); } },
-      onSector: (sector) => { groupFilter = sector; renderGroups(); renderMap(); },
+      onSector: selectGroup,
       onOpen: (row) => { if (row && row._r) openDetail(row._r); }
     });
 
@@ -753,7 +821,7 @@
       input.addEventListener("change", () => {
         if (!input.checked) return;
         groupDim = input.value;
-        renderGroups(); renderMap();
+        selectGroup("all");
         if (selectedRow) refreshHeader();
       });
     }

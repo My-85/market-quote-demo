@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>全球全景 · 行情中心</title>
 <meta name="market-intent-endpoint" content="https://my85-market-quote-relay.onrender.com/api/ai/intent">
 <link rel="stylesheet" href="./market-shell.css?v=charts-2">
-<link rel="stylesheet" href="./world.css?v=global-cn-1">
+<link rel="stylesheet" href="./world.css?v=market-scope-2">
 <style>
 /* 世界回放 / RSI 告警 控件（局部新增，深色主题，避免改动 world.css） */
 .world-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -55,13 +55,13 @@
   </div>
 </header>
 
-<div class="workspace">
-  <aside aria-label="市场筛选">
-    <nav id="asset-markets" aria-label="市场类别" hidden>
-      <a data-market="fx" href="./world.html?market=fx">外汇货币对</a>
+<nav id="asset-markets" aria-label="市场类别" hidden>
+      <a data-market="fx" href="./world.html?market=fx">货币对</a>
       <a data-market="globalfutures" href="./world.html?market=globalfutures">国际期货</a>
       <a data-market="crypto" href="./world.html?market=crypto">加密资产</a>
     </nav>
+<div class="workspace">
+  <aside aria-label="市场筛选">
     <p class="caption">分组维度</p>
     <fieldset>
       <legend>分组</legend>
@@ -69,9 +69,15 @@
       <label><input type="radio" name="groupdim" value="exchange"> 按交易所</label>
     </fieldset>
 
-    <p class="caption">市场范围</p>
+    <label id="security-filter" class="filter-label" hidden>证券类型
+      <select id="security-kind"><option value="">全部证券类型</option></select>
+    </label>
+    <p class="caption" id="scope-caption">市场范围</p>
     <nav id="markets" class="group-list" aria-label="分组列表"></nav>
 
+    <label id="finance-filter" class="filter-label" hidden>金融子行业
+      <select id="finance-kind"><option value="">全部金融子行业</option></select>
+    </label>
     <p class="caption">搜索</p>
     <div class="search">
       <input id="stock-find" list="stock-options" placeholder="代码或名称" autocomplete="off">
@@ -101,6 +107,7 @@
   <main>
     <div class="toolbar"><h2 id="scope-title">全球全景</h2>
       <div class="world-tools">
+        <button id="contracts-open" hidden type="button">月份合约目录</button>
         <button id="wr-open" type="button" title="按历史快照回放整市场热力图（仅列出已归档时点）">历史回放</button>
         <span id="wr-badge" hidden></span>
         <button id="wr-live" type="button" title="回到最新行情" hidden>回到最新</button>
@@ -162,6 +169,12 @@
 
 <section id="assistant"></section>
 
+<dialog id="contracts-dialog" aria-labelledby="contracts-title">
+  <header><h2 id="contracts-title">国际期货合约目录</h2><form method="dialog"><button aria-label="关闭">×</button></form></header>
+  <div class="contract-filters"><label>交易所 <select id="contracts-ex"><option value="">全部交易所</option></select></label>
+  <label>搜索 <input id="contracts-query" placeholder="品种、合约或代码"></label></div>
+  <p id="contracts-count" role="status"></p><div class="contract-scroll"><table><thead><tr><th>名称 / 代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>昨结算</th></tr></thead><tbody id="contracts-rows"></tbody></table></div>
+</dialog>
 <dialog id="wr-dialog">
   <div class="wr-dialog-head"><strong>历史回放</strong><button id="wr-close" type="button" aria-label="关闭">×</button></div>
   <p class="wr-note">仅列出已归档的快照时点（未采集的时点不会出现）；回放期间详情面板会提示历史与实时行情不可混用。</p>
@@ -193,7 +206,8 @@
 <script src="./futures-preview.js?v=global-preview-1"></script>
 <script src="./quote-assistant.js?v=global-assistant-1"></script>
 <script src="./assistant-dock.js"></script>
-<script src="./world.js?v=global-cn-1"></script>
-<script src="./world-replay.js?v=global-cn-1"></script>
+<script src="./world-contracts.js"></script>
+<script src="./world.js?v=market-scope-2"></script>
+<script src="./world-replay.js?v=market-scope-2"></script>
 </body>
 </html>

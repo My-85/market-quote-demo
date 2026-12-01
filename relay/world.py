@@ -29,6 +29,9 @@
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import asyncio
 import math
 import re
@@ -426,6 +429,9 @@ def _us_universe() -> list[dict[str, str]]:
     return rows
 
 
+_EXTRA = json.loads(Path(__file__).with_name("world-extra.json").read_text(encoding="utf-8"))
+
+
 def _fx_universe() -> list[dict[str, str]]:
     rows = []
     for sym, group in [
@@ -454,6 +460,8 @@ def _fx_universe() -> list[dict[str, str]]:
             "symbol": sym, "name": name, "group": group, "exchange": "OTC",
             "currency": quote, "unit": "base",
         })
+    rows.extend(dict(symbol=s, name=n, group=g, exchange=e, unit=u, currency=s[3:])
+                for s, n, g, e, u in _EXTRA["fx"])
     return rows
 
 
@@ -919,7 +927,7 @@ class GlobalAssetAdapter(MarketAdapter):
 
     def build_universe(self):
         return [dict(symbol=s, name=n, group=g, exchange=e, unit=u, currency="USD")
-                for s, n, g, e, u in _GLOBAL_ASSETS[self.market]]
+                for s, n, g, e, u in [*_GLOBAL_ASSETS[self.market], *_EXTRA[self.market]]]
 
     def _yahoo_symbol(self, symbol):
         return symbol
@@ -1004,6 +1012,30 @@ def _adapter_for(hub: WorldHub, market: str) -> MarketAdapter:
     if market in hub.assets:
         return hub.assets[market]
     raise HTTPException(404, "不支持的市场")
+
+
+@router.get("/api/world/globalfutures/contracts")
+async def contract_directory(request: Request):
+    hub = await _get_world(request)
+    cached = getattr(hub, "contract_directory", None)
+    if cached and monotonic() - cached[0] < 60:
+        return cached[1]
+    url = "https://futsseapi.eastmoney.com/list/COMEX,NYMEX,COBOT,SGX,NYBOT,LME,MDEX,TOCOM,IPE"
+    fields = "sc,dm,name,p,zdf,zjsj"
+    try:
+        response = await hub.client.get(url, params={
+            "orderBy":"dm", "sort":"desc", "pageSize":9999, "pageIndex":0,
+            "token":"58b2fa8f54638b60b87d69b31969089c", "field":fields, "blockName":"callback",
+        }, timeout=8)
+        response.raise_for_status()
+        rows = response.json()["list"]
+        if not rows:
+            raise ValueError("empty contract directory")
+    except (httpx.HTTPError, ValueError, KeyError) as error:
+        raise HTTPException(503, "合约目录暂不可用") from error
+    packet = {"rows":rows, "label":"东方财富更新于", "recorded_at":datetime.now(_UTC).isoformat()}
+    hub.contract_directory = monotonic(), packet
+    return packet
 
 
 @router.get("/api/world/{market}/board")
