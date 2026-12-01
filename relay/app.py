@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from .replay import ReplayArchive, compressed_json
 from .stream import HeatmapHub, market_ids
+from .assistant import router as assistant_router
 
 
 @asynccontextmanager
@@ -22,7 +23,8 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=["https://my-85.github.io"], allow_methods=["GET"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://my-85.github.io"], allow_methods=["GET", "POST"])
+app.include_router(assistant_router)
 
 
 @app.get("/healthz")

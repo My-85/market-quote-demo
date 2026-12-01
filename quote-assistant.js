@@ -473,14 +473,19 @@
     return /^(localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i.test(hostname);
   }
 
-  async function resolveIntent(input, q, signal) {
-    if (!isLocal() || typeof global.fetch !== "function") return parse(input);
+  async function resolveIntent(input, symbol, signal) {
+    const endpoint = isLocal() ? "/api/ai/intent" :
+      document.querySelector('meta[name="market-intent-endpoint"]')?.content;
+    if (!endpoint) return parse(input);
 
     const params={method:"POST",headers:{"Content-Type":"application/json"},
-      signal,body:JSON.stringify({question:indicatorQuestion(input),current:q?.symbol || ""})};
-    let response=await fetch("/api/ai/intent",params);
-    if(response.status===502 && !signal.aborted)response=await fetch("/api/ai/intent",params);
-    if(!response.ok)throw Error("易方达 AI 暂时无法处理这个问题，请稍后重试。");
+      signal,body:JSON.stringify({question:indicatorQuestion(input),current:symbol || ""})};
+    let response=await fetch(endpoint,params);
+    if(isLocal() && response.status===502 && !signal.aborted)response=await fetch(endpoint,params);
+    if(!response.ok){
+      const error=await response.json().catch(()=>null);
+      throw Error(typeof error?.detail==="string"?error.detail:"易方达 AI 暂时无法处理这个问题，请稍后重试。");
+    }
     const data=await response.json();
     if(data.intent==="unsupported"){
       const candidate=parse(input);
@@ -600,7 +605,7 @@
 
         display("正在查询…");
         form.setAttribute("aria-busy", "true");
-        const request = await resolveIntent(question, selected, activeController.signal);
+        const request = await resolveIntent(question, selected?.symbol || options.getSelection?.(), activeController.signal);
         if (!stillCurrent()) return;
 
         const useCurrent = refersToCurrent(request.target, selected);
