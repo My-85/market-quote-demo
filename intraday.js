@@ -72,13 +72,8 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
   let width = 0;
   let left = 72;
   let right = 0;
-  let selected = -1;
-  let pending = -1;
-  let selectionFrame = 0;
   let resizeFrame = 0;
-  let dragging = false;
-  let activePointer = null;
-  let guide, marker, caption;
+  let clearCursor = null;
   let disposed = false;
   let observer = null;
 
@@ -106,22 +101,6 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
 
   function y(price) {
     return bottom - (price - low) / (high - low) * (bottom - top);
-  }
-
-  function showSelection(index) {
-    if (!guide || index < 0 || index >= data.length) return;
-
-    const item = data[index];
-    const px = x(item.position);
-    const py = y(item.point.price);
-
-    guide.setAttribute("x1", px);
-    guide.setAttribute("x2", px);
-    guide.setAttribute("visibility", "visible");
-    marker.setAttribute("cx", px);
-    marker.setAttribute("cy", py);
-    marker.setAttribute("visibility", "visible");
-    caption.textContent = item.point.minute + "  " + formatPrice(item.point.price);
   }
 
   function render() {
@@ -241,37 +220,25 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
       }, "暂无有效交易点"));
     }
 
-    guide = node("line", {
-      y1: top, y2: bottom,
-      stroke: "#517c9e", "stroke-dasharray": "3 3",
-      visibility: "hidden", "pointer-events": "none"
-    });
-    marker = node("circle", {
-      r: 4, fill: "#1769aa", stroke: "#ffffff",
-      "stroke-width": 1.5,
-      visibility: "hidden", "pointer-events": "none"
-    });
-    caption = node("text", {
-      x: left, y: 18,
-      fill: "#19344b", "font-size": 12,
-      "font-family": "system-ui, sans-serif",
-      "pointer-events": "none"
-    });
-
-    fragment.appendChild(guide);
-    fragment.appendChild(marker);
-    fragment.appendChild(caption);
+    clearCursor?.();
     svg.replaceChildren(fragment);
-    showSelection(selected);
+    clearCursor = window.attachQuoteCursor(svg, {
+      left,right,top,bottom,unit,
+      priceAt: py => high - (py-top)/(bottom-top)*(high-low),
+      nearest: localX => {
+        const position=Math.max(0,Math.min(240,Math.round((localX-left)/(right-left)*240)));
+        const minute=position<=120 ? 570+position : 780+position-120;
+        const clock=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
+        const item=data[nearest(localX)];
+        const exact=item && item.position===position;
+        return {x:x(position), time:exact?item.point.minute:clock,
+          fields:[["成交价",exact?formatPrice(item.point.price):"该分钟暂无报价"]]};
+      }
+    });
   }
 
-  function nearest(clientX) {
-    if (!data.length) return -1;
-
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return -1;
-
-    const localX = (clientX - rect.left) * width / rect.width;
+  function nearest(localX) {
+    if(!data.length)return -1;
     const position = Math.max(
       0,
       Math.min(240, (localX - left) / (right - left) * 240)
@@ -293,49 +260,6 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
       data[start].position - position ? start - 1 : start;
   }
 
-  function requestSelection(event) {
-    pending = nearest(event.clientX);
-    if (pending < 0 || selectionFrame) return;
-
-    selectionFrame = win.requestAnimationFrame(function () {
-      selectionFrame = 0;
-      if (disposed || pending < 0 || pending === selected) return;
-      selected = pending;
-      showSelection(selected);
-      if (typeof select === "function") select(data[selected].point);
-    });
-  }
-
-  function onDown(event) {
-    if (event.isPrimary === false || event.button !== 0) return;
-    dragging = true;
-    activePointer = event.pointerId;
-    try {
-      svg.setPointerCapture(event.pointerId);
-    } catch (_) {}
-    requestSelection(event);
-  }
-
-  function onMove(event) {
-    if (event.isPrimary === false) return;
-    if (event.pointerType === "mouse" ||
-        (dragging && event.pointerId === activePointer)) {
-      requestSelection(event);
-    }
-  }
-
-  function onEnd(event) {
-    if (event.pointerId !== activePointer) return;
-    if (event.type === "pointerup") requestSelection(event);
-    dragging = false;
-    activePointer = null;
-    try {
-      if (svg.hasPointerCapture(event.pointerId)) {
-        svg.releasePointerCapture(event.pointerId);
-      }
-    } catch (_) {}
-  }
-
   function onResize() {
     if (disposed || resizeFrame) return;
     resizeFrame = win.requestAnimationFrame(function () {
@@ -344,12 +268,6 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
       if (Math.abs(nextWidth - width) > 0.5) render();
     });
   }
-
-  svg.addEventListener("pointerdown", onDown);
-  svg.addEventListener("pointermove", onMove);
-  svg.addEventListener("pointerup", onEnd);
-  svg.addEventListener("pointercancel", onEnd);
-  svg.addEventListener("lostpointercapture", onEnd);
 
   if (typeof win.ResizeObserver === "function") {
     observer = new win.ResizeObserver(onResize);
@@ -360,24 +278,10 @@ window.drawIntraday = function (svg, points, select, unit = "元") {
 
   svg[cleanupKey] = function () {
     disposed = true;
-    if (selectionFrame) win.cancelAnimationFrame(selectionFrame);
+    clearCursor?.();
     if (resizeFrame) win.cancelAnimationFrame(resizeFrame);
     if (observer) observer.disconnect();
     else win.removeEventListener("resize", onResize);
-
-    svg.removeEventListener("pointerdown", onDown);
-    svg.removeEventListener("pointermove", onMove);
-    svg.removeEventListener("pointerup", onEnd);
-    svg.removeEventListener("pointercancel", onEnd);
-    svg.removeEventListener("lostpointercapture", onEnd);
-
-    if (activePointer !== null) {
-      try {
-        if (svg.hasPointerCapture(activePointer)) {
-          svg.releasePointerCapture(activePointer);
-        }
-      } catch (_) {}
-    }
 
     svg.style.touchAction = oldTouchAction;
     svg.style.userSelect = oldUserSelect;

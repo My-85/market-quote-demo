@@ -1,5 +1,6 @@
-window.drawDailyCandles = function (svg, bars, selectDay, unit = "元") {
+window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUnit = "") {
   const NS = "http://www.w3.org/2000/svg";
+  svg.quoteCursorCleanup?.();
   svg.replaceChildren();
 
   const data = (Array.isArray(bars) ? bars : []).slice(-60).map(bar => ({
@@ -117,7 +118,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元") {
     const select = () => {
       if (typeof selectDay === "function") selectDay(d.bar);
     };
-    group.addEventListener("pointerenter", select);
+
     group.addEventListener("click", select);
     group.addEventListener("focus", select);
     group.addEventListener("keydown", event => {
@@ -138,4 +139,17 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元") {
       label(x(middle), floorY + 24, data[middle].bar.date, "middle");
     }
   }
+  svg.quoteCursorCleanup=window.attachQuoteCursor(svg,{
+    left,right:left+plotWidth,top,bottom:floorY,unit,
+    priceAt:py=>max-(py-top)/plotHeight*(max-min),
+    nearest:px=>{
+      const index=Math.max(0,Math.min(data.length-1,Math.floor((px-left)/step)));
+      const d=data[index],previous=data[index-1]?.close;
+      const fields=[["开盘",d.open.toFixed(decimals)],["最高",d.high.toFixed(decimals)],
+        ["最低",d.low.toFixed(decimals)],["收盘",d.close.toFixed(decimals)]];
+      if(previous>0)fields.push(["涨跌额",(d.close-previous).toFixed(decimals)],["涨跌幅",((d.close/previous-1)*100).toFixed(2)+"%"]);
+      if(volumeUnit && Number.isFinite(d.bar.volume))fields.push(["成交量",d.bar.volume.toLocaleString("zh-CN")+" "+volumeUnit]);
+      return {x:x(index),time:d.bar.date,fields};
+    }
+  });
 };

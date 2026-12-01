@@ -317,7 +317,9 @@ function renderChart(){
    svg.querySelector('g[data-active]')?.removeAttribute('data-active');
    svg.querySelector('g[data-date="'+bar.date+'"]')?.setAttribute('data-active','');
  };
- window.drawDailyCandles(svg,visible,select,chart.unit||'元');
+ const volumeUnit=futuresPage?'手':/^sh68[89]/.test(selected)?'股':
+   /^(sh6|sz[03])/.test(selected) && !currentQuote?.isIndex?'手':'';
+ window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit);
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
  else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待行情');
  const dayNote=chart.intraday?(chart.current?'当日 K 线随最新报价更新':'当日开高低收暂缺，显示已有历史'):'';
@@ -540,7 +542,7 @@ $('subscribe').addEventListener('submit',e=>{
 document.addEventListener('visibilitychange',()=>{cancelPoll();if(!document.hidden)void poll(generation)});
 window.addEventListener('pagehide',cancelPoll);
 window.addEventListener('pageshow',ev=>{if(ev.persisted && !document.hidden){cancelPoll();void poll(generation)}});
-chooseChart(true);updateCounters();
+chooseChart(new URLSearchParams(location.search).get('view') !== 'daily');updateCounters();
 if(QuoteHub.local)text('status-mode','本机 Python 行情服务 · 页面历史另存于本浏览器');
 const linkedSymbol = new URLSearchParams(location.search).get('symbol');
 const initialSymbol = !futuresPage && quoteValidSymbol(linkedSymbol) ? linkedSymbol : recentQuotes[0]?.symbol;

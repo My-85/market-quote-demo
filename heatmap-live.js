@@ -10,7 +10,10 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
   var baseDate = String(snapshotDate || "");
   baseDate = /^\d{4}-\d{2}-\d{2}/.test(baseDate) ? baseDate.slice(0, 10) : "0000-00-00";
   var total = rows.length;
-  var url = "https://qt.gtimg.cn/q=" + rows.map(function (r) { return r.id; }).join(",");
+  const urls=[];
+  for(let i=0;i<total;i+=240){
+    urls.push("https://qt.gtimg.cn/q="+rows.slice(i,i+240).map(row=>row.id).join(","));
+  }
   var whitelist = new Map();
   var lastStamp = new Map();
   var latest = null;
@@ -19,7 +22,10 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
   var timer = null;
   var controller = null;
   var hidden = document.visibilityState === "hidden";
-  rows.forEach(function (row) { whitelist.set(String(row.id).toLowerCase(), row); });
+  rows.forEach(function (row) {
+    whitelist.set(String(row.id).toLowerCase(), row);
+    if(row.stamp)lastStamp.set(row.id,row.stamp);
+  });
 
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
@@ -146,12 +152,26 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate) {
     controller = ctrl;
     var error = false, received = 0, quotes = [];
     try {
-      var res = await tencentText(url, ctrl.signal);
+      let next=0;
+      async function worker(){
+        while(gen===generation && next<urls.length){
+          const url=urls[next++];
+          try{
+            const response=await tencentText(url,ctrl.signal);
+            if(gen!==generation)return;
+            const parsed=parseQuotes(response.text);
+            quotes.push(...parsed.quotes);
+            if(parsed.fresh && (!latest || parsed.fresh>latest))latest=parsed.fresh;
+          }catch(e){
+            if(ctrl.signal.aborted)return;
+            error=true;
+          }
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(4,urls.length)},worker));
       if (gen !== generation) return;
-      var parsed = parseQuotes(res.text);
-      quotes = parsed.quotes;
       received = quotes.length;
-      if (received > 0 && (latest === null || parsed.fresh > latest)) latest = parsed.fresh;
+      error=error && !received;
       if (received) backoff = TRADING_MS;
     } catch (e) {
       if (gen !== generation || ctrl.signal.aborted) return;
