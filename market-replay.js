@@ -131,6 +131,10 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
         (frame.source === '本机记录' ? '（按分钟采样，非精确秒级快照）' : '');
       if(![...frame.quotes.values()].some(q=>finite(q.cap)||finite(q.totalCap)||finite(q.amount)) &&
           !noteEl.textContent.includes('仅含价格'))noteEl.textContent+=' · 此档仅含价格和涨跌幅';
+      if(t==='09:30' && ![...frame.quotes.values()].some(q=>finite(q.amount)) &&
+          [...frame.quotes.values()].some(q=>finite(q.cap))){
+        noteEl.textContent+=' · 未收录集合竞价成交额';
+      }
       onFrame({ date, time, actual:frame.actual || time, quotes: new Map(frame.quotes), source: frame.source });
     }
     function remember(d, value) {
@@ -183,7 +187,7 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
         } catch (_) { /* 本机存储不可用不妨碍归档。 */ }
       }
       if (archive.has(d)) {
-        const data = await json('./replay/' + d + '.json?v=area2');
+        const data = await json('./replay/' + d + '.json?v=dated-weights-1');
         if (data.date !== d || !Array.isArray(data.symbols) ||
             !data.frames || typeof data.frames !== 'object') throw new Error('归档格式错误');
         TIMES.forEach(t => {
