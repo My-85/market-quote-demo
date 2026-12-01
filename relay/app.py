@@ -4,27 +4,36 @@ from datetime import date
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import StreamingResponse
 
 from .replay import ReplayArchive, compressed_json
 from .stream import HeatmapHub, market_ids
 from .assistant import router as assistant_router
+from .world import WorldHub, router as world_router
+from .chart_data import router as chart_router
 
 
 @asynccontextmanager
 async def lifespan(app):
-    async with httpx.AsyncClient() as http:
+    async with httpx.AsyncClient(follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as http:
+        app.state.world = WorldHub(http)
         app.state.replay = ReplayArchive(http)
         app.state.hub = HeatmapHub(market_ids(), http)
         try:
             yield
         finally:
             await app.state.hub.aclose()
+            if hasattr(app.state, "_chart_data"):
+                await app.state._chart_data.client.aclose()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=8192, compresslevel=3)
 app.add_middleware(CORSMiddleware, allow_origins=["https://my-85.github.io"], allow_methods=["GET", "POST"])
 app.include_router(assistant_router)
+app.include_router(world_router)
+app.include_router(chart_router)
 
 
 @app.get("/healthz")
