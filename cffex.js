@@ -1,7 +1,6 @@
 (function (window) {
   'use strict';
 
-  const ROOT = 'https://stock2.finance.sina.com.cn/futures/api/jsonp.php/';
   const SOURCES = Object.freeze({
     minutes: 'InnerFuturesNewService.getFewMinLine',
     quarter: 'InnerFuturesNewService.getFewMinLine',
@@ -14,7 +13,6 @@
     IC: ['中证500股指期货', 200],
     IM: ['中证1000股指期货', 200]
   });
-  let serial = 0;
 
   function normalize(input) {
     if (typeof input !== 'string') throw new TypeError('合约代码必须是字符串');
@@ -73,71 +71,18 @@
     };
   }
 
-  function abortError() {
-    return new DOMException('请求已取消', 'AbortError');
-  }
-
   function jsonp(kind, code, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal.aborted) return reject(abortError());
-      if (!Object.prototype.hasOwnProperty.call(SOURCES, kind)) {
-        return reject(new Error('非白名单行情源'));
-      }
-
-      let key;
-      do {
-        key = '__cffex_' + Date.now().toString(36) + '_' + (++serial).toString(36);
-      } while (key in window);
-
-      const script = document.createElement('script');
-      let timer, settled = false;
-
-      function cleanup() {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', onAbort);
-        script.onload = script.onerror = null;
-        script.remove();
-        delete window[key];
-      }
-
-      function finish(error, data) {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        if (error) reject(error);
-        else resolve(data);
-      }
-
-      function onAbort() {
-        finish(abortError());
-      }
-
-      try {
-        // 预建可删除属性，避免原生 var 赋值留下不可配置的全局属性。
-        Object.defineProperty(window, key, {
-          configurable: true,
-          writable: true,
-          value: undefined
-        });
-        script.async = true;
-        script.src = ROOT + 'var%20' + key + '=/' + SOURCES[kind] +
-          '?symbol=' + encodeURIComponent(code) +
-          (kind === 'minutes' ? '&type=1' : kind==='quarter'?'&type=15':'');
-
-        script.onload = function () {
-          const data = window[key];
-          finish(Array.isArray(data) ? null : new Error('新浪返回了无效行情报文'), data);
-        };
-        script.onerror = function () {
-          finish(new Error('新浪行情脚本加载失败'));
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
-        timer = setTimeout(() => finish(new Error('新浪行情请求超时')), 15000);
-        if (signal.aborted) onAbort();
-        else (document.head || document.documentElement).appendChild(script);
-      } catch (error) {
-        finish(error);
-      }
+    if (!Object.prototype.hasOwnProperty.call(SOURCES, kind)) {
+      return Promise.reject(new Error('非白名单行情源'));
+    }
+    return ChartRelay.getJSON(
+      '/api/chart/futures/' + kind + '/' + encodeURIComponent(code),
+      null,
+      signal,
+      15000
+    ).then(data => {
+      if (!Array.isArray(data)) throw new Error('新浪返回了无效行情报文');
+      return data;
     });
   }
 

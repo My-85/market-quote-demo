@@ -122,68 +122,95 @@ function tencentAsOf(value) {
     };
 }
 
-async function tencentText(url, signal, encoding = "gb18030") {
-    const response = await fetch(url, {
-        method: "GET",
-        mode: "cors",
-        credentials: "omit",
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)])
-    });
-
-    if (!response.ok) {
-        throw new Error(`行情请求失败：HTTP ${response.status}`);
+// 图表数据统一走项目内部服务（/api/chart/*），不再由浏览器直连外部行情源。
+// 顶层 var 让本文件在被 importScripts 进 heatmap-worker.js（无 window/document）
+// 时同样绑定到 worker 全局作用域。
+var ChartRelay = (function () {
+    function metaValue() {
+        if (typeof document === "undefined") return null;
+        const meta = document.querySelector('meta[name="chart-data-relay"]');
+        return meta ? meta.getAttribute("content") : null;
     }
 
-    const bytes = await response.arrayBuffer();
-    const received_ms = Date.now();
-    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-
-    return { text, received_ms };
-}
-
-async function tencentData(url, symbol, signal) {
-    const { text } = await tencentText(url, signal, "utf-8");
-    const payload = JSON.parse(text);
-
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-        throw new Error("行情响应格式无效");
+    function parts() {
+        const loc = (typeof window !== "undefined" && window.location) ? window.location
+            : (typeof self !== "undefined" && self.location) ? self.location
+            : null;
+        if (!loc || typeof loc.pathname !== "string") return null;
+        return { origin: loc.origin, pathname: loc.pathname, href: loc.href };
     }
 
-    if (
-        payload.code !== undefined &&
-        tencentNumber(payload.code) !== 0
-    ) {
-        throw new Error("行情服务返回错误");
+    const explicit = metaValue();
+    const loc = parts();
+    const local = !!loc && loc.pathname.indexOf("/markets/") === 0;
+    const publicBoard = !!loc && loc.origin === "https://my-85.github.io" &&
+        loc.pathname.indexOf("/market-quote-demo/") === 0;
+    const base = (explicit !== null && explicit !== "")
+        ? explicit
+        : publicBoard ? "https://my85-market-quote-relay.onrender.com"
+        : local ? "" : null;
+
+    function buildUrl(path, params) {
+        const anchor = base === "" ? (loc && loc.href) || "https://local.invalid" : base + "/";
+        const url = new URL(path, anchor);
+        if (params) {
+            for (const key of Object.keys(params)) {
+                const value = params[key];
+                if (value !== null && value !== undefined) {
+                    url.searchParams.set(key, String(value));
+                }
+            }
+        }
+        return url;
     }
 
-    if (
-        !payload.data ||
-        typeof payload.data !== "object" ||
-        Array.isArray(payload.data)
-    ) {
-        throw new Error("行情响应数据无效");
+    async function fetchJSON(path, params, signal, method, body, timeoutMs) {
+        if (base === null) throw new Error("图表数据服务未配置");
+        const abortSignals = [AbortSignal.timeout(timeoutMs)];
+        if (signal) abortSignals.push(signal);
+        const response = await fetch(buildUrl(path, params), {
+            method,
+            headers: body !== null && body !== undefined
+                ? { "Content-Type": "application/json" }
+                : undefined,
+            body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+            signal: AbortSignal.any(abortSignals),
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error(`行情请求失败：HTTP ${response.status}`);
+        }
+        return response.json();
     }
 
-    if (!Object.prototype.hasOwnProperty.call(payload.data, symbol)) {
-        throw new Error("未找到该证券");
+    function getJSON(path, params, signal, timeoutMs) {
+        return fetchJSON(path, params, signal, "GET", null, timeoutMs || 15000);
     }
 
-    const data = payload.data[symbol];
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-        throw new Error("行情响应数据无效");
+    function postJSON(path, body, signal, timeoutMs) {
+        return fetchJSON(path, null, signal, "POST", body, timeoutMs || 15000);
     }
 
-    return data;
-}
+    async function quoteText(symbols, signal) {
+        if (!Array.isArray(symbols) || !symbols.length) return "";
+        if (symbols.length === 1) {
+            const payload = await getJSON(
+                "/api/chart/quote/" + encodeURIComponent(symbols[0]), null, signal, 20000
+            );
+            return typeof payload.text === "string" ? payload.text : "";
+        }
+        const payload = await postJSON("/api/chart/quotes", { symbols }, signal, 30000);
+        return typeof payload.text === "string" ? payload.text : "";
+    }
+
+    return { getJSON, postJSON, quoteText, base, local };
+})();
 
 async function getQuote(symbol, signal) {
     tencentSymbol(symbol);
 
-    const { text, received_ms } = await tencentText(
-        `https://qt.gtimg.cn/q=${encodeURIComponent(symbol)}`,
-        signal
-    );
+    const text = await ChartRelay.quoteText([symbol], signal);
+    const received_ms = Date.now();
 
     // 仅解析赋值文本，不执行远端代码。
     const match = /^\s*v_([A-Za-z0-9_]+)\s*=\s*"([^"\r\n]*)"\s*;\s*$/.exec(text);
@@ -282,9 +309,9 @@ async function json(url, signal) {
     const asof = tencentAsOf(request.searchParams.get("asof"));
 
     if (kind === "intraday") {
-        const result = await tencentData(
-            `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(symbol)}`,
-            symbol,
+        const result = await ChartRelay.getJSON(
+            "/api/chart/minute/" + encodeURIComponent(symbol),
+            null,
             signal
         );
 
@@ -338,9 +365,9 @@ async function json(url, signal) {
         };
     }
 
-    const result = await tencentData(
-        `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${symbol},day,,,75,`,
-        symbol,
+    const result = await ChartRelay.getJSON(
+        "/api/chart/kline/" + encodeURIComponent(symbol),
+        { period: "day", limit: 75 },
         signal
     );
 

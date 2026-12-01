@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>全球全景 · 行情中心</title>
+<link rel="stylesheet" href="./market-shell.css?v=charts-2">
+<link rel="stylesheet" href="./world.css?v=world-1">
+</head>
+<body class="world">
+<header class="top">
+  <h1>行情中心</h1>
+  <nav class="market-nav" aria-label="市场全景">
+    <a href="./heatmap.html">A股全景</a>
+    <a href="./futures-map.html">期货全景</a>
+    <a href="./world.html?market=us">美股全景</a>
+    <a href="./world.html?market=fx">外汇全景</a>
+  <a href="./review.html">验收演示</a></nav>
+  <div class="stamp">
+    <time id="asof">载入中</time>
+    <span id="status" role="status">载入行情</span>
+    <button id="refresh" type="button" title="立即刷新">刷新</button>
+    <button id="qa-toggle" type="button" title="行情问答">问答</button>
+    <button id="full" type="button" title="全屏">全屏</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside aria-label="市场筛选">
+    <p class="caption">分组维度</p>
+    <fieldset>
+      <legend>分组</legend>
+      <label><input type="radio" name="groupdim" value="group" checked> 按板块</label>
+      <label><input type="radio" name="groupdim" value="exchange"> 按交易所</label>
+    </fieldset>
+
+    <p class="caption">市场范围</p>
+    <nav id="markets" class="group-list" aria-label="分组列表"></nav>
+
+    <p class="caption">搜索</p>
+    <div class="search">
+      <input id="stock-find" list="stock-options" placeholder="代码或名称" autocomplete="off">
+      <button id="stock-go" type="button">查看</button>
+    </div>
+    <datalist id="stock-options"></datalist>
+
+    <fieldset>
+      <legend>色彩代表</legend>
+      <label><input type="radio" name="colormetric" value="pct" checked> 涨跌幅</label>
+      <label><input type="radio" name="colormetric" value="amp"> 涨跌幅绝对值</label>
+      <p class="hint">红涨绿跌，色阶为 ±0.5/1/2% 细分档。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>面积代表</legend>
+      <label><input type="radio" name="areametric" value="cap"> 总市值</label>
+      <label><input type="radio" name="areametric" value="volume"> 成交量</label>
+      <label><input type="radio" name="areametric" value="equal"> 等面积</label>
+    </fieldset>
+
+    <div id="breadth" aria-live="polite"></div>
+    <p class="hint">悬停预览成分，单击固定详情，双击打开 K 线。</p>
+  </aside>
+
+  <main>
+    <div class="toolbar"><h2 id="scope-title">全球全景</h2></div>
+    <div id="summary" class="summary" aria-live="polite"></div>
+    <div class="plot">
+      <canvas id="map" aria-label="全球市场涨跌热力图"></canvas>
+      <div id="hover" class="hover" hidden></div>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <div class="legend"><strong id="legend-title">涨跌幅</strong><div id="bins" aria-label="色阶区间"></div></div>
+  <p id="src">数据源：载入中</p>
+</footer>
+
+<section id="inspector" hidden aria-label="品种详情">
+  <div class="tip-top"><span id="tip-path"></span><button id="tip-close" type="button" aria-label="关闭">×</button></div>
+  <div class="tip-head"><strong id="tip-name"></strong><span id="tip-price"></span></div>
+  <div class="quote-grid" id="quote-grid"></div>
+  <div class="chart-controls">
+    <label>周期
+      <select id="period">
+        <option value="1m">1分</option>
+        <option value="5m">5分</option>
+        <option value="15m">15分</option>
+        <option value="30m">30分</option>
+        <option value="60m">60分</option>
+        <option value="1d" selected>日线</option>
+        <option value="1wk">周线</option>
+        <option value="1mo">月线</option>
+      </select>
+    </label>
+    <label>指标
+      <select id="indicator">
+        <option value="none" selected>无</option>
+        <option value="SMA">MA 均线</option>
+        <option value="EMA">EMA 均线</option>
+        <option value="RSI">RSI</option>
+        <option value="MACD">MACD</option>
+      </select>
+    </label>
+    <span class="replay">
+      <button id="replay-prev" type="button" title="上一步">‹</button>
+      <button id="replay-play" type="button" title="回放">▶</button>
+      <button id="replay-next" type="button" title="下一步">›</button>
+      <span id="replay-label" class="lbl"></span>
+    </span>
+  </div>
+  <div id="chart-axis-wrap"><svg id="daily-chart" role="img" aria-label="K线图"></svg></div>
+  <div id="indicator-pane"></div>
+  <div id="chart-values" class="chart-values"></div>
+  <div id="anomaly" class="anomaly"></div>
+  <div id="chart-note" class="chart-note"></div>
+</section>
+
+<section id="qa" class="qa" hidden aria-label="行情问答">
+  <div class="qa-head"><strong>行情问答</strong><button id="qa-close" type="button" aria-label="关闭">×</button></div>
+  <form id="qa-form">
+    <input id="qa-input" list="stock-options" placeholder="如：AAPL 或 苹果 的 RSI / 异常" autocomplete="off">
+    <button type="submit">提问</button>
+  </form>
+  <div id="qa-answer" class="qa-answer" aria-live="polite"></div>
+</section>
+
+<script src="./market-metrics.js?v=charts-2"></script>
+<script src="./chart-axes.js"></script>
+<script src="./chart-cursor.js?v=charts-2"></script>
+<script src="./candles.js?v=charts-2"></script>
+<script src="./indicator-series.js?v=charts-2"></script>
+<script src="./indicator-pane.js?v=charts-2"></script>
+<script src="./signals.js?v=charts-2"></script>
+<script src="./treemap-canvas.js?v=charts-2"></script>
+<script src="./world.js?v=world-1"></script>
+</body>
+</html>

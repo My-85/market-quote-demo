@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>行情中心 · 双库验收回放</title>
+<link rel="stylesheet" href="./market-shell.css">
+<link rel="stylesheet" href="./review.css">
+</head>
+<body>
+
+<header class="site-head">
+  <h1>行情中心</h1>
+  <nav class="market-nav" aria-label="市场全景">
+    <a href="./heatmap.html">A股全景</a>
+    <a href="./futures-map.html">期货全景</a>
+    <a href="./world.html?market=us">美股全景</a>
+    <a href="./world.html?market=fx">外汇全景</a>
+    <a href="./review.html" aria-current="page">验收演示</a>
+  </nav>
+  <div class="badges">
+    <span class="badge recorded">已录制验收</span>
+  </div>
+</header>
+
+<main class="review-wrap">
+  <div class="review-head">
+    <div>
+      <h2 class="review-title">单股推送与双库验收</h2>
+      <div class="review-sub">按步骤查看同一条行情如何推送到前端、写入 Redis，再提交到 SQLite。</div>
+    </div>
+  </div>
+
+  <div id="review-app" aria-live="polite"></div>
+
+  <section class="live-entry">
+    <h3>现场本机实时 / 回放入口</h3>
+    <p>在运行演示服务的电脑上，可打开回放控制页，亲自暂停和恢复写库。</p>
+    <div class="row">
+      <a class="live-link replay" href="http://127.0.0.1:8765/" target="_blank" rel="noopener">
+        <span class="dot"></span> 回放服务 8765
+        <span class="hint">QUOTE_MODE=replay</span>
+      </a>
+      <a class="live-link live" href="http://127.0.0.1:8766/" target="_blank" rel="noopener">
+        <span class="dot"></span> 实时服务 8766
+        <span class="hint">QUOTE_MODE=live</span>
+      </a>
+    </div>
+  </section>
+
+  <p class="footer-note">数据来自项目保存的沪深股票行情样本。行情时间保留上游时间，接收与提交时间来自本轮回放。</p>
+</main>
+
+<script src="./review.js"></script>
+</body>
+</html>

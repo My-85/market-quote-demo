@@ -234,7 +234,7 @@ class FxAdapterTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as http:
             adapter = FxAdapter(http)
             board = await adapter.board()
-            self.assertEqual(len(board["rows"]), 17)
+            self.assertEqual(len(board["rows"]), len(adapter.universe))
             self.assertEqual(board["source"], "tencent")
             eurusd = next(r for r in board["rows"] if r["symbol"] == "EURUSD")
             self.assertEqual(eurusd["name"], "欧元/美元")
@@ -278,7 +278,7 @@ class FxAdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(quotes["USDJPY"]["price"], round(173.91 / 1.0894, 6))
             self.assertEqual(quotes["EURUSD"]["source_time"], "2026-11-30")
             self.assertIsNone(quotes["EURUSD"]["previous"])
-            self.assertEqual(len(quotes), 17)
+            self.assertEqual(set(quotes), {u["symbol"] for u in adapter.universe if all(c in rates or c == "EUR" for c in (u["symbol"][:3], u["symbol"][3:]))})
 
             bars, source = await adapter._history_frankfurter("EURUSD", "1d")
             self.assertEqual(source, "frankfurter")

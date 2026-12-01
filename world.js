@@ -1,0 +1,670 @@
+/* world.js — 全球全景（美股 / 外汇）热力图与 K 线详情。仅本页使用。 */
+"use strict";
+(function () {
+  "use strict";
+  const $ = (selector) => document.querySelector(selector);
+
+  /* ---------- 基础工具 ---------- */
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function num(v) {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    if (!s || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  const fmt = (v, digits) => (v == null ? "—" : v.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+  const signed = (v, digits) => (v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(digits));
+  const fmtPct = (v) => (v == null ? "—" : signed(v, 2) + "%");
+  const fmtVol = (v) => {
+    if (v == null) return "—";
+    const a = Math.abs(v);
+    if (a >= 1e8) return (v / 1e8).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + "亿";
+    if (a >= 1e4) return (v / 1e4).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + "万";
+    return v.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+  };
+  const fmtMacd = (v) => (v == null ? "—" : (v > 0 ? "+" : "") + (Math.abs(v) < 0.01 ? v.toExponential(2) : v.toFixed(2)));
+  function priceDec(v, m) {
+    const a = Math.abs(v || 0);
+    if (m === "fx") return a < 10 ? 5 : 3;
+    return a > 0 && a < 1 ? 3 : 2;
+  }
+  function fmtTime(v) {
+    if (v == null || v === "") return "—";
+    const d = new Date(typeof v === "number" ? v : String(v));
+    if (Number.isNaN(d.getTime())) return String(v);
+    return d.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+  }
+  const nowBeijing = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 19);
+  const text = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
+  function cls(node, value) {
+    if (!node) return;
+    node.classList.remove("up", "down", "flat");
+    node.classList.add(value > 0 ? "up" : value < 0 ? "down" : "flat");
+  }
+  const signCls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "flat");
+
+  /* ---------- 市场与接口 ---------- */
+  const isLocal = () => /^(localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i.test(location.hostname);
+  const API = isLocal() ? "/api/world" : "https://my85-market-quote-relay.onrender.com/api/world";
+  async function marketData(url, path, period, signal) {
+    const deadline = AbortSignal.timeout(10000);
+    try {
+      const res = await fetch(url, {cache:"no-store", signal:signal ? AbortSignal.any([signal,deadline]) : deadline});
+      if (!res.ok) throw Error("行情服务 HTTP " + res.status);
+      const packet = await res.json();
+      if (period ? packet.bars?.length : packet.rows?.some(row => row.price != null)) return packet;
+      throw Error(packet.warning || "行情源暂无数据");
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const res = await fetch("./world-cache/" + encodeURIComponent(path) + ".json.gz", {signal});
+      if (!res.ok) throw error;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const stream = new Blob([bytes]).stream();
+      const body = bytes[0] === 31 && bytes[1] === 139 ? stream.pipeThrough(new DecompressionStream("gzip")) : stream;
+      const cached = await new Response(body).json();
+      const packet = period ? cached[period] : cached;
+      if (!packet) throw error;
+      return {...packet, warning:"已保存快照 · 采集时间 " + fmtTime(packet.recorded_at)};
+    }
+  }
+  const params = new URLSearchParams(location.search);
+  const market = params.get("market") === "fx" ? "fx" : "us";
+  const marketLabel = market === "fx" ? "外汇全景" : "美股全景";
+  const priceUnit = market === "fx" ? "" : "美元";
+  const volUnit = market === "fx" ? "" : "股";
+  const PERIODS = { "1m": "1分", "5m": "5分", "15m": "15分", "30m": "30分", "60m": "60分", "1d": "日线", "1wk": "周线", "1mo": "月线" };
+  const periodName = (p) => PERIODS[p] || p;
+
+  /* ---------- 细粒度涨跌幅色阶（本页专用，不改共享文件） ---------- */
+  const PCT_BINS = [
+    ["≤−2%", "#118452"], ["(−2%,−1%]", "#21714e"], ["(−1%,−0.5%]", "#32654f"],
+    ["(−0.5%,0)", "#405950"], ["0%", "#545766"],
+    ["(0,+0.5%]", "#74515b"], ["(+0.5%,+1%]", "#934752"], ["(+1%,+2%]", "#b23c4c"], [">+2%", "#cf354b"]
+  ];
+  (function patchColor() {
+    if (!window.MarketMetrics) return;
+    const orig = window.MarketMetrics.colorFor.bind(window.MarketMetrics);
+    window.MarketMetrics.colorFor = function (key, value) {
+      if (key !== "pct") return orig(key, value);
+      const n = num(value);
+      if (n === null) return window.MarketMetrics.noDataColor || "#353c48";
+      const b = n <= -2 ? 0 : n <= -1 ? 1 : n <= -0.5 ? 2 : n < 0 ? 3 : n === 0 ? 4 : n <= 0.5 ? 5 : n <= 1 ? 6 : n <= 2 ? 7 : 8;
+      return PCT_BINS[b][1];
+    };
+  })();
+
+  /* ---------- 状态 ---------- */
+  let boardGen = 0, boardCtrl = null;
+  let histGen = 0, histCtrl = null;
+  let rawRows = [];
+  let map = null;
+  let groupFilter = "all";
+  let groupDim = "group";
+  let colorKey = "pct", chartCount = 90, priceScale = 1;
+  let areaKey = market === "fx" ? "equal" : "cap";
+  let selectedRow = null;
+  let chartBars = [];
+  let chartKind = "none";
+  let chartPeriod = "1d";
+  let pane = null;
+  let replayTimer = null, replayIndex = -1;
+
+  /* ---------- 分组 / 行映射 ---------- */
+  const groupOf = (r) => (groupDim === "exchange" ? (r.exchange || "未分类") : (r.group || "未分类"));
+  const subOf = (r) => (groupDim === "exchange" ? (r.group || "未分类") : (r.exchange || "未分类"));
+
+  function toMapRow(r, idx) {
+    const price = num(r.price), prev = num(r.previous), pct = num(r.change_pct);
+    const vol = Math.max(0, num(r.volume) || 0);
+    return {
+      id: String(r.symbol != null ? r.symbol : "row" + idx),
+      name: String(r.name || r.symbol || "未命名"),
+      sector: groupOf(r), sub: subOf(r),
+      weight: areaKey === "equal" ? 1 : areaKey === "cap" ? Math.max(0, num(r.market_cap) || 0) : vol,
+      pct, amp: pct == null ? null : Math.abs(pct), current: price != null && price > 0, moved: false,
+      _r: r, price, prev, vol
+    };
+  }
+
+  /* ---------- 分组导航 ---------- */
+  function renderGroups() {
+    const counts = new Map();
+    for (const r of rawRows) {
+      const g = groupOf(r);
+      counts.set(g, (counts.get(g) || 0) + 1);
+    }
+    const groups = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    const nav = $("#markets");
+    nav.replaceChildren();
+    const mk = (label, g, count) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      const s = document.createElement("span"); s.textContent = label;
+      const c = document.createElement("small"); c.textContent = count;
+      b.append(s, c);
+      b.setAttribute("aria-pressed", String(groupFilter === g));
+      b.addEventListener("click", () => { groupFilter = g; renderGroups(); renderMap(); });
+      nav.appendChild(b);
+    };
+    mk("全部", "all", rawRows.length);
+    for (const [g, c] of groups) mk(g, g, c);
+  }
+
+  /* ---------- 热力图 ---------- */
+  function renderMap() {
+    if (!map) return;
+    const rows = rawRows.map(toMapRow);
+    const filtered = groupFilter === "all" ? rows : rows.filter((r) => r.sector === groupFilter);
+    map.draw(filtered, groupFilter === "all" ? marketLabel : groupFilter, selectedRow ? String(selectedRow.symbol) : null, colorKey);
+    text($("#scope-title"), groupFilter === "all" ? marketLabel : marketLabel + " · " + groupFilter);
+  }
+
+  /* ---------- 摘要 / 广度 ---------- */
+  function renderSummary() {
+    const box = $("#summary");
+    box.replaceChildren();
+    if (!rawRows.length) { box.textContent = "暂无数据"; return; }
+    let up = 0, down = 0, flat = 0, sum = 0, cnt = 0;
+    const ranked = [];
+    for (const r of rawRows) {
+      const p = num(r.change_pct);
+      if (p == null) continue;
+      sum += p; cnt++;
+      p > 0 ? up++ : p < 0 ? down++ : flat++;
+      ranked.push(r);
+    }
+    ranked.sort((a, b) => num(b.change_pct) - num(a.change_pct));
+    const cell = (label, value, colorCls) => {
+      const w = document.createElement("span");
+      const l = document.createElement("b"); l.textContent = label + " "; w.appendChild(l);
+      const v = document.createElement("span");
+      if (colorCls) v.className = colorCls;
+      v.textContent = value;
+      w.appendChild(v);
+      box.appendChild(w);
+    };
+    const avg = cnt ? sum / cnt : null;
+    cell("品种", rawRows.length, "");
+    cell("上涨", up, "up");
+    cell("下跌", down, "down");
+    cell("平盘", flat, "flat");
+    cell("平均涨跌", avg == null ? "—" : signed(avg, 2) + "%", signCls(avg));
+    if (ranked.length) {
+      const top = ranked[0], worst = ranked[ranked.length - 1];
+      cell("领涨", esc(top.name) + " " + fmtPct(num(top.change_pct)), "up");
+      cell("领跌", esc(worst.name) + " " + fmtPct(num(worst.change_pct)), "down");
+    }
+  }
+
+  function renderBreadth() {
+    const box = $("#breadth");
+    box.replaceChildren();
+    let up = 0, down = 0, flat = 0, sum = 0, cnt = 0;
+    for (const r of rawRows) {
+      const p = num(r.change_pct);
+      if (p == null) continue;
+      sum += p; cnt++;
+      p > 0 ? up++ : p < 0 ? down++ : flat++;
+    }
+    const avg = cnt ? sum / cnt : null;
+    const span = (html, colorCls) => {
+      const s = document.createElement("span");
+      if (colorCls) s.className = colorCls;
+      s.innerHTML = html;
+      box.appendChild(s);
+    };
+    span("上涨 <b>" + up + "</b>", "up");
+    span("下跌 <b>" + down + "</b>", "down");
+    span("平盘 <b>" + flat + "</b>", "flat");
+    box.appendChild(document.createElement("br"));
+    span("平均涨跌 " + (avg == null ? "—" : signed(avg, 2) + "%"), signCls(avg));
+    if (down > 0) span("涨跌比 " + up + ":" + down, "");
+  }
+
+  function renderLegend() {
+    text($("#legend-title"), colorKey === "pct" ? "涨跌幅" : "涨跌幅绝对值");
+    const box = $("#bins");
+    box.replaceChildren();
+    for (const [label, color] of (colorKey === "pct" ? PCT_BINS : MarketMetrics.bins(colorKey).map(b => [b.label,b.color]))) {
+      const s = document.createElement("span");
+      s.textContent = label;
+      s.style.background = color;
+      box.appendChild(s);
+    }
+  }
+
+  function refreshOptions() {
+    const dl = $("#stock-options");
+    dl.replaceChildren();
+    const query = $("#stock-find").value.trim().toLowerCase();
+    const options = rawRows.filter(r => !query || (r.symbol+" "+r.name).toLowerCase().includes(query)).slice(0, 120);
+    for (const r of options) {
+      const o = document.createElement("option");
+      o.value = String(r.symbol || "");
+      o.label = (r.name || "") + " · " + (r.symbol || "");
+      dl.appendChild(o);
+    }
+  }
+
+  /* ---------- 悬停预览 ---------- */
+  function showHover(h, e) {
+    const box = $("#hover");
+    if (!h || !h.row) { box.hidden = true; return; }
+    const r = h.row;
+    box.innerHTML = "<strong>" + esc(r.name) + "</strong>" +
+      "<div>" + esc(h.sector) + " / " + esc(h.sub) + "</div>" +
+      "<div>价格 " + fmt(r.price, priceDec(r.price, market)) + priceUnit +
+      " · 涨跌 <span class=\"" + signCls(r.pct) + "\">" + fmtPct(r.pct) + "</span></div>";
+    box.hidden = false;
+    const rect = $("#map").getBoundingClientRect();
+    let x = e.clientX - rect.left + 12, y = e.clientY - rect.top + 12;
+    if (x + box.offsetWidth > rect.width) x = e.clientX - rect.left - box.offsetWidth - 12;
+    if (y + box.offsetHeight > rect.height) y = e.clientY - rect.top - box.offsetHeight - 12;
+    box.style.left = Math.max(0, x) + "px";
+    box.style.top = Math.max(0, y) + "px";
+  }
+
+  /* ---------- 详情面板 ---------- */
+  function refreshHeader() {
+    if (!selectedRow) return;
+    text($("#tip-path"), groupOf(selectedRow) + " · " + subOf(selectedRow));
+    text($("#tip-name"), String(selectedRow.name || selectedRow.symbol));
+    const priceEl = $("#tip-price");
+    const p = num(selectedRow.price);
+    text(priceEl, p == null ? "—" : fmt(p, priceDec(p, market)) + priceUnit);
+    cls(priceEl, num(selectedRow.change_pct));
+  }
+
+  function openInspector(raw) {
+    if (!raw) return;
+    selectedRow = raw;
+    if (map) map.highlight(String(raw.symbol));
+    refreshHeader();
+    const p = num(raw.price), prev = num(raw.previous), pct = num(raw.change_pct), vol = num(raw.volume);
+    const chg = (p != null && prev != null) ? p - prev : null;
+    const grid = $("#quote-grid");
+    grid.replaceChildren();
+    const cells = [
+      ["最新价", p == null ? "—" : fmt(p, priceDec(p, market)) + priceUnit, null],
+      ["涨跌额", chg == null ? "—" : signed(chg, priceDec(Math.abs(chg) || p, market)) + priceUnit, chg],
+      ["涨跌幅", fmtPct(pct), pct],
+      ["前收盘", prev == null ? "—" : fmt(prev, priceDec(prev, market)) + priceUnit, null],
+      ["成交量", fmtVol(vol) + (volUnit && vol != null ? " " + volUnit : ""), null],
+      ["交易所", String(raw.exchange || "—"), null],
+      ["计价货币", String(raw.currency || "—"), null],
+      ["盘口深度", "此数据源未提供五档", null],
+      ["行情时间", fmtTime(raw.source_time), null]
+    ];
+    for (const [k, v, val] of cells) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      const b = document.createElement("b"); b.textContent = k;
+      const s = document.createElement("span");
+      s.textContent = v;
+      if (val != null) cls(s, val);
+      cell.append(b, s);
+      grid.appendChild(cell);
+    }
+    $("#inspector").hidden = false;
+    replayStop();
+    loadHistory(raw);
+  }
+
+  function closeInspector() {
+    $("#inspector").hidden = true;
+    replayStop();
+  }
+
+  /* ---------- 历史 K 线 ---------- */
+  function loadHistory(raw) {
+    const gen = ++histGen;
+    if (histCtrl) histCtrl.abort();
+    histCtrl = new AbortController();
+    const sym = String(raw.symbol);
+    text($("#chart-note"), "载入 " + periodName(chartPeriod) + " 数据…");
+    const url = API + "/" + market + "/history?symbol=" + encodeURIComponent(sym) + "&period=" + encodeURIComponent(chartPeriod);
+    marketData(url, market + "-" + sym, chartPeriod, histCtrl.signal)
+      .then((d) => {
+        if (gen !== histGen) return;
+        const bars = (Array.isArray(d.bars) ? d.bars : [])
+          .map((b) => ({
+            date: String(b.time == null ? "" : b.time),
+            open: num(b.open), high: num(b.high), low: num(b.low), close: num(b.close), volume: num(b.volume)
+          }))
+          .filter((b) => b.close != null && b.open != null && b.high != null && b.low != null);
+        chartBars = bars;
+        const warn = d.warning || "";
+        const src = d.source || "";
+        const note = (warn ? "⚠ " + warn : "") + (src ? " · 源 " + src : "");
+        text($("#chart-note"), (bars.length ? "共 " + bars.length + " 根" : "无数据") + (note ? " " + note : ""));
+        renderChart();
+      })
+      .catch((err) => {
+        if (err && err.name === "AbortError") return;
+        if (gen !== histGen) return;
+        chartBars = [];
+        text($("#chart-note"), "K 线获取失败：" + err.message);
+        renderChart();
+      });
+  }
+
+  function selectBar(bar) {
+    if (!bar) return;
+    const i = chartBars.indexOf(bar);
+    const prev = i > 0 ? chartBars[i - 1] : null;
+    const chg = prev && prev.close > 0 ? bar.close - prev.close : null;
+    const chgPct = prev && prev.close > 0 ? (bar.close / prev.close - 1) * 100 : null;
+    const dec = priceDec(bar.close, market);
+    const box = $("#chart-values");
+    box.replaceChildren();
+    const cell = (label, value, valCls) => {
+      const s = document.createElement("span");
+      s.textContent = label + " " + value;
+      if (valCls != null) cls(s, valCls);
+      box.appendChild(s);
+    };
+    cell("时间", String(bar.date));
+    cell("开盘", fmt(bar.open, dec) + priceUnit);
+    cell("最高", fmt(bar.high, dec) + priceUnit);
+    cell("最低", fmt(bar.low, dec) + priceUnit);
+    cell("收盘", fmt(bar.close, dec) + priceUnit);
+    cell("涨跌额", chg == null ? "—" : signed(chg, dec) + priceUnit, chg);
+    cell("涨跌幅", fmtPct(chgPct), chgPct);
+    if (bar.volume != null) cell("成交量", fmtVol(bar.volume) + (volUnit ? " " + volUnit : ""));
+    if (pane) pane.select(bar.date);
+    updateReplayLabel();
+  }
+
+  function renderChart() {
+    const svg = $("#daily-chart");
+    const host = $("#indicator-pane");
+    if (pane) { try { pane.destroy(); } catch (_) { /* 忽略 */ } }
+    pane = null;
+    host.replaceChildren();
+    replayStop();
+    $("#chart-values").replaceChildren();
+    $("#anomaly").replaceChildren();
+    if (!chartBars.length) return;
+    try {
+      window.drawDailyCandles(svg, chartBars.slice(-chartCount), selectBar, priceUnit, volUnit, priceScale, null);
+    } catch (err) {
+      text($("#chart-note"), "K 线渲染失败：" + err.message);
+    }
+    if (chartKind !== "none" && window.IndicatorSeries && window.IndicatorPane) {
+      try {
+        const series = window.IndicatorSeries.compute(chartBars, chartKind);
+        const points = chartBars.map((b, i) => ({ date: b.date, values: series[i] }));
+        pane = window.IndicatorPane.draw(host, points.slice(-chartCount), chartKind, (date) => {
+          const b = chartBars.find((x) => x.date === date);
+          if (b) selectBar(b);
+        });
+      } catch (err) {
+        text($("#chart-note"), "指标计算失败：" + err.message);
+      }
+    }
+    replayIndex = chartBars.length - 1;
+    selectBar(chartBars[replayIndex]);
+    renderAnomaly();
+  }
+
+  function renderAnomaly() {
+    const box = $("#anomaly");
+    box.replaceChildren();
+    if (!chartBars.length) return;
+    const dateLike = chartBars.every((b) => /^\d{4}-\d{2}-\d{2}/.test(String(b.date)));
+    if (dateLike && window.MarketSignals) {
+      try {
+        const bars = chartBars.map((b) => ({ date: String(b.date).slice(0, 10), close: b.close, volume: b.volume }));
+        const msg = window.MarketSignals.anomaly(bars);
+        if (msg && msg.trim()) box.textContent = "异动提示：" + msg;
+      } catch (err) { /* 忽略 */ }
+    } else {
+      box.textContent = intradaySummary();
+    }
+  }
+
+  function intradaySummary() {
+    if (!chartBars.length) return "";
+    const first = chartBars[0], last = chartBars[chartBars.length - 1];
+    let hi = -Infinity, lo = Infinity, volSum = 0, volCnt = 0;
+    for (const b of chartBars) {
+      hi = Math.max(hi, b.high); lo = Math.min(lo, b.low);
+      if (b.volume != null) { volSum += b.volume; volCnt++; }
+    }
+    const chgPct = first.close > 0 ? (last.close / first.close - 1) * 100 : null;
+    const dec = priceDec(last.close, market);
+    return "区间（" + chartBars.length + " 根" + periodName(chartPeriod) + "）：" +
+      "开 " + fmt(first.open, dec) + priceUnit + " · 收 " + fmt(last.close, dec) + priceUnit +
+      " · 高 " + fmt(hi, dec) + priceUnit + " · 低 " + fmt(lo, dec) + priceUnit +
+      " · 区间涨跌 " + fmtPct(chgPct) +
+      (volCnt ? " · 均量 " + fmtVol(volSum / volCnt) : "");
+  }
+
+  /* ---------- 回放 ---------- */
+  function replayStop() {
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    const btn = $("#replay-play");
+    if (btn) btn.textContent = "▶";
+  }
+  function replayStep(delta) {
+    if (!chartBars.length) return;
+    replayIndex = Math.max(0, Math.min(chartBars.length - 1, replayIndex + delta));
+    selectBar(chartBars[replayIndex]);
+  }
+  function updateReplayLabel() {
+    const lbl = $("#replay-label");
+    if (!chartBars.length) { text(lbl, ""); return; }
+    text(lbl, String(chartBars[replayIndex] ? chartBars[replayIndex].date : ""));
+  }
+  function replayToggle() {
+    if (replayTimer) { replayStop(); return; }
+    if (!chartBars.length) return;
+    if (replayIndex >= chartBars.length - 1) { replayIndex = 0; selectBar(chartBars[0]); }
+    replayTimer = setInterval(() => {
+      if (replayIndex >= chartBars.length - 1) { replayStop(); return; }
+      replayStep(1);
+    }, 350);
+    $("#replay-play").textContent = "⏸";
+  }
+
+  /* ---------- 搜索 / 问答 ---------- */
+  function findByQuery(q) {
+    const s = String(q || "").trim().toLowerCase();
+    if (!s) return null;
+    return rawRows.find((r) => String(r.symbol || "").toLowerCase() === s) ||
+      rawRows.find((r) => String(r.name || "").toLowerCase() === s) ||
+      rawRows.find((r) => String(r.name || "").toLowerCase().includes(s)) ||
+      rawRows.find((r) => String(r.symbol || "").toLowerCase().includes(s)) ||
+      null;
+  }
+  function goSearch() {
+    const q = $("#stock-find").value;
+    const row = findByQuery(q);
+    if (!row) { setStatus("未找到：" + q); return; }
+    if (groupFilter !== "all" && groupOf(row) !== groupFilter) { groupFilter = "all"; renderGroups(); renderMap(); }
+    openInspector(row);
+  }
+
+  function describeIndicator(kind, last) {
+    if (!last) return "数据不足";
+    if (kind === "MACD") {
+      const d = last.DIF, e = last.DEA, h = last["柱"];
+      if (d == null || e == null) return "数据不足";
+      return "DIF " + fmt(d, 4) + " · DEA " + fmt(e, 4) + " · MACD柱 " + fmtMacd(h) + "（" + (d > e ? "多头" : "空头") + "）";
+    }
+    const key = Object.keys(last)[0];
+    const v = last[key];
+    if (v == null) return "数据不足";
+    if (kind === "RSI") return "RSI " + v.toFixed(2) + "（" + (v >= 70 ? "超买" : v <= 30 ? "超卖" : "中性") + "）";
+    return key + " " + fmt(v, 4);
+  }
+
+  function qaAnswer(html) { const a = $("#qa-answer"); a.innerHTML = html; }
+
+  function qaSubmit(ev) {
+    ev.preventDefault();
+    const q = $("#qa-input").value.trim();
+    if (!q) return;
+    const row = findByQuery(q);
+    if (!row) { qaAnswer("未找到与 “" + esc(q) + "” 匹配的品种。可输入代码或名称，如 AAPL、苹果、EURUSD、欧元美元。"); return; }
+    const p = num(row.price), pct = num(row.change_pct), prev = num(row.previous);
+    const chg = (p != null && prev != null) ? p - prev : null;
+    const lower = q.toLowerCase();
+    const want = (kw) => lower.includes(kw);
+    let out = "";
+    out += "<b>" + esc(row.name) + "</b>（" + esc(row.symbol) + " · " + esc(groupOf(row)) + "）\n";
+    out += "最新价 " + (p == null ? "—" : fmt(p, priceDec(p, market)) + priceUnit) +
+      " · 涨跌额 " + (chg == null ? "—" : signed(chg, priceDec(Math.abs(chg) || p, market)) + priceUnit) +
+      " · 涨跌幅 <span class=\"" + signCls(pct) + "\">" + fmtPct(pct) + "</span>\n";
+    out += "成交量 " + fmtVol(num(row.volume)) + " · 行情时间 " + fmtTime(row.source_time) + "\n";
+
+    let period = "1d";
+    if (want("周")) period = "1wk"; else if (want("月")) period = "1mo";
+    let kind = "none";
+    if (want("rsi")) kind = "RSI"; else if (want("macd")) kind = "MACD"; else if (want("均线") || want("ma")) kind = "SMA";
+    const wantAnomaly = want("异常") || want("异动") || want("告警") || want("异常");
+
+    if (kind !== "none" || wantAnomaly) {
+      qaAnswer(out + "正在获取 " + periodName(period) + " 数据…");
+      fetch(API + "/" + market + "/history?symbol=" + encodeURIComponent(row.symbol) + "&period=" + encodeURIComponent(period), { cache: "no-store" })
+        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then((d) => {
+          const bars = (Array.isArray(d.bars) ? d.bars : [])
+            .map((b) => ({ date: String(b.time == null ? "" : b.time), close: num(b.close), high: num(b.high), low: num(b.low), volume: num(b.volume) }))
+            .filter((b) => b.close != null);
+          let more = "";
+          if (kind !== "none") {
+            try {
+              const series = window.IndicatorSeries.compute(bars, kind);
+              const last = series.length ? series[series.length - 1] : null;
+              more += "\n" + kind + "（" + periodName(period) + "，最新 " + (bars.length ? bars[bars.length - 1].date : "—") + "）：" + describeIndicator(kind, last);
+            } catch (e) { more += "\n指标计算失败：" + e.message; }
+          }
+          if (wantAnomaly) {
+            const dateLike = bars.every((b) => /^\d{4}-\d{2}-\d{2}/.test(String(b.date)));
+            if (dateLike && window.MarketSignals) {
+              const msg = window.MarketSignals.anomaly(bars.map((b) => ({ date: String(b.date).slice(0, 10), close: b.close, volume: b.volume })));
+              more += "\n异动：" + (msg && msg.trim() ? msg : "未检测到明显异动");
+            } else {
+              more += "\n异动：分时周期暂按区间统计。";
+            }
+          }
+          qaAnswer(out + more);
+        })
+        .catch((err) => qaAnswer(out + "\n历史数据获取失败：" + err.message));
+    } else {
+      qaAnswer(out);
+    }
+  }
+
+  /* ---------- 版面数据 ---------- */
+  function setStatus(msg) { text($("#status"), msg); }
+
+  function applyBoard(data) {
+    rawRows = Array.isArray(data.rows) ? data.rows : [];
+    const src = data.source || "远端";
+    const warn = data.warning || "";
+    if (!rawRows.length) {
+      text($("#asof"), "更新于 " + nowBeijing());
+      setStatus("无数据" + (warn ? "：" + warn : ""));
+      text($("#src"), "数据源：" + src + (warn ? " · " + warn : "") + " · 接口 " + API);
+      refreshOptions(); renderGroups(); renderSummary(); renderBreadth(); renderMap();
+      return;
+    }
+    text($("#asof"), "更新于 " + nowBeijing());
+    setStatus((warn ? "⚠ " + warn + " · " : "") + "共 " + rawRows.length + " 品种 · 源 " + src);
+    text($("#src"), "数据源：" + src + (warn ? " · " + warn : "") + " · 接口 " + API);
+    refreshOptions();
+    renderGroups();
+    renderSummary();
+    renderBreadth();
+    renderMap();
+  }
+
+  function fetchBoard() {
+    const gen = ++boardGen;
+    if (boardCtrl) boardCtrl.abort();
+    boardCtrl = new AbortController();
+    marketData(API + "/" + market + "/board", market, null, boardCtrl.signal)
+      .then((d) => { if (gen === boardGen) applyBoard(d); })
+      .catch((err) => {
+        if (err && err.name === "AbortError") return;
+        if (gen !== boardGen) return;
+        setStatus("行情获取失败：" + err.message);
+        text($("#src"), "数据源：获取失败 · " + API);
+      });
+  }
+
+  /* ---------- 事件 / 初始化 ---------- */
+  function init() {
+    const want = "world.html?market=" + market;
+    for (const input of document.querySelectorAll('input[name="areametric"]')) {
+      input.checked = input.value === areaKey;
+      if (market === "fx" && input.value !== "equal") input.parentElement.hidden = true;
+    }
+    for (const a of document.querySelectorAll(".market-nav a")) {
+      const href = (a.getAttribute("href") || "").replace(/^\.\//, "");
+      if (href === want) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+
+    map = window.createMarketMap($("#map"), {
+      onHover: showHover,
+      onSelect: (h) => { if (h && h.row) openInspector(h.row._r); },
+      onSector: (sector) => { groupFilter = sector; renderGroups(); renderMap(); },
+      onOpen: (row) => { if (row && row._r) openInspector(row._r); }
+    });
+
+    for (const input of document.querySelectorAll('input[name="groupdim"]')) {
+      input.addEventListener("change", () => {
+        if (!input.checked) return;
+        groupDim = input.value;
+        renderGroups(); renderMap();
+        if (selectedRow) refreshHeader();
+      });
+    }
+    for (const input of document.querySelectorAll('input[name="areametric"]')) {
+      input.addEventListener("change", () => { if (input.checked) { areaKey = input.value; renderMap(); } });
+    }
+    for (const input of document.querySelectorAll('input[name="colormetric"]')) {
+      input.addEventListener("change", () => { if (input.checked) { colorKey=input.value; renderLegend(); renderMap(); } });
+    }
+
+    $("#stock-find").addEventListener("input", refreshOptions);
+    $("#stock-go").addEventListener("click", goSearch);
+    $("#stock-find").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); goSearch(); } });
+
+    $("#tip-close").addEventListener("click", closeInspector);
+    $("#period").addEventListener("change", (e) => { chartPeriod = e.target.value; if (selectedRow) loadHistory(selectedRow); });
+    $("#indicator").addEventListener("change", (e) => { chartKind = e.target.value; renderChart(); });
+    $("#replay-prev").addEventListener("click", () => replayStep(-1));
+    $("#replay-next").addEventListener("click", () => replayStep(1));
+    $("#replay-play").addEventListener("click", replayToggle);
+
+    $("#full").addEventListener("click", () => {
+      if (document.fullscreenElement) { document.exitFullscreen && document.exitFullscreen(); }
+      else { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+    });
+    $("#refresh").addEventListener("click", fetchBoard);
+
+    $("#qa-toggle").addEventListener("click", () => { $("#qa").hidden = !$("#qa").hidden; });
+    $("#qa-close").addEventListener("click", () => { $("#qa").hidden = true; });
+    $("#qa-form").addEventListener("submit", qaSubmit);
+
+    ChartAxes.mount($("#chart-axis-wrap"), (axis, factor, reset) => {
+      if (axis === "time") chartCount = reset ? 90 : Math.max(8, Math.min(chartBars.length || 90, Math.round(chartCount * factor)));
+      else priceScale = reset ? 1 : Math.max(0.2, Math.min(8, priceScale * factor));
+      renderChart();
+    });
+    renderLegend();
+    renderGroups(); renderSummary(); renderBreadth();
+    fetchBoard();
+    setInterval(() => { if (!document.hidden) fetchBoard(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) fetchBoard(); });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

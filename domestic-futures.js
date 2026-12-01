@@ -13,21 +13,6 @@ window.DomesticFutures = (() => {
   const day=v=>String(v).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
   const stamp=v=>new Date((v+28800)*1000).toISOString().slice(0,19)+'+08:00';
   let cache, flight, updated=0;
-  async function json(url,params,signal){
-    let error;
-    for(let n=0;n<5;n++){
-      try{
-        const upstream=new URL(url);
-        if(upstream.hostname==='push2.eastmoney.com')upstream.hostname=['82.push2.eastmoney.com','21.push2.eastmoney.com','push2.eastmoney.com','push2his.eastmoney.com','33.push2.eastmoney.com'][(n+Number(params.pn||0))%5];
-        upstream.search=new URLSearchParams(params).toString().replace(/%2C/gi,',').replace(/%3A/gi,':');
-        const timeout=AbortSignal.timeout(8000);
-        const res=await fetch(upstream,{signal:signal?AbortSignal.any([signal,timeout]):timeout});
-        if(!res.ok)throw Error('行情服务 '+res.status);
-        const j=await res.json();if(j.rc!==0||!j.data)throw Error('行情源暂无数据');return j.data;
-      }catch(e){error=e;if(signal?.aborted)throw e;}
-    }
-    throw error;
-  }
   const cffexNames = {沪深:'IF',上证:'IH',中证500股指:'IC',中证1000股指:'IM',五债:'TF',十债:'T',二债:'TS',三十债:'TL'};
   function normalize(row) {
     if (row.f13 !== undefined) return row;
@@ -63,19 +48,7 @@ window.DomesticFutures = (() => {
       if(!response.ok)throw Error('合约行情暂不可用');
       return response.json();
     }
-    const fields='dm,sc,name,p,zjsj,vol,cje,ccl,h,l,o,qrspj,utime,spsj,mmpjg,mmpl';
-    const markets=await Promise.all(Object.keys(exchanges).map(async market=>{
-      const url=new URL('https://futsseapi.eastmoney.com/list/'+market);
-      url.search=new URLSearchParams({orderBy:'dm',sort:'asc',pageIndex:'0',pageSize:'500',field:fields});
-      const response=await fetch(url,{signal:AbortSignal.timeout(10000),cache:'no-store'});
-      if(!response.ok)throw Error('市场行情不可用');
-      const {list,total}=await response.json();
-      if(!Array.isArray(list)||!list.length||list.length!==total||
-         new Set(list.map(row=>row.dm)).size!==total||!list.every(row=>row.sc===Number(market)))
-        throw Error('月份合约清单不完整');
-      return list;
-    }));
-    return markets.flat();
+    return ChartRelay.getJSON('/api/chart/futures-market', null, null, 25000);
   }
   async function full(){
     let raw,archived=false;
@@ -118,11 +91,11 @@ window.DomesticFutures = (() => {
   async function history(id,kind,signal,klt=101){
     const secid=id.replace(/^EM\./,'');
     if(kind==='candles'){
-      const d=await json('https://push2his.eastmoney.com/api/qt/stock/kline/get',{secid,klt,fqt:0,end:'20500101',lmt:320,fields1:'f1,f2,f3,f4,f5,f6',fields2:'f51,f52,f53,f54,f55,f56,f57'},signal);
-      return {bars:d.klines.map(x=>{const [date,o,c,h,l,v]=x.split(',');return {date,open:num(o),close:num(c),high:num(h),low:num(l),volume:num(v)}})};
+      const d=await ChartRelay.getJSON('/api/chart/eastmoney/kline',{secid,klt,lmt:320,fqt:0,end:'20500101'},signal,15000);
+      return {bars:(d.klines||[]).map(x=>{const [date,o,c,h,l,v]=x.split(',');return {date,open:num(o),close:num(c),high:num(h),low:num(l),volume:num(v)}})};
     }
-    const d=await json('https://push2his.eastmoney.com/api/qt/stock/trends2/get',{secid,ndays:1,fields1:'f1,f2,f3,f4,f5',fields2:'f51,f52,f53,f54,f55,f56,f57,f58'},signal);
-    return {points:d.trends.map(x=>{const [t,,c]=x.split(',');return {minute:t.slice(11,16),stamp:t.replace(' ','T')+':00+08:00',price:num(c)}}).filter(p=>p.price>0)};
+    const d=await ChartRelay.getJSON('/api/chart/eastmoney/trends',{secid,ndays:1},signal,15000);
+    return {points:(d.trends||[]).map(x=>{const [t,,c]=x.split(',');return {minute:t.slice(11,16),stamp:t.replace(' ','T')+':00+08:00',price:num(c)}}).filter(p=>p.price>0)};
   }
   async function snapshot(id){
     const r=await resolve(id);if(!r?.sourceTime)throw Error('该合约暂无带时间的行情');

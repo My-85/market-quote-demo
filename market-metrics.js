@@ -127,8 +127,8 @@
       let valid = 0, failed = false;
       const accepted = new Set();
       try {
-        const {text:raw} = await tencentText(
-          "https://qt.gtimg.cn/q=" + definitions.map(d => d[0]).join(","),
+        const raw = await ChartRelay.quoteText(
+          definitions.map(d => d[0]),
           request.controller.signal
         );
         if (stopped || active !== request) return;

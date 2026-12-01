@@ -1,0 +1,1491 @@
+{
+  "schema_version": 1,
+  "captured": true,
+  "kind": "recorded-acceptance",
+  "note": "已录制验收，非实时双库查询。数据来自项目内 samples/quotes.jsonl 的行情样本回放。",
+  "capture": {
+    "generator": "capture_review.py",
+    "generated_at": "2026-12-01T17:01:27.616+08:00",
+    "elapsed_seconds": 16.16,
+    "mode": "replay",
+    "symbol": "sz000001",
+    "symbol_name": "平安银行",
+    "qty_unit": "手",
+    "interval_seconds": 0.4,
+    "data_source": "samples/quotes.jsonl（项目内行情样本回放）",
+    "server": {
+      "host": "127.0.0.1",
+      "port": 18936,
+      "base_url": "http://127.0.0.1:18936/"
+    },
+    "isolation": {
+      "sqlite": "临时目录独立数据库（未触碰 data/replay.db、data/live.db）",
+      "redis": {
+        "url": "redis://127.0.0.1:6387/15",
+        "note": "独立 Redis 命名空间（db 15）；8765/8766 使用 db 0，不被触碰"
+      }
+    },
+    "session_id": "8626991438c64bbfb92790e222dcc623",
+    "privacy": "仅项目内行情样本回放数据与时间、事件 ID、五档；未读取任何本地私有文件或令牌。"
+  },
+  "steps": [
+    {
+      "seq": 1,
+      "title": "启动临时回放服务并确认基线",
+      "kind": "action",
+      "at": "2026-12-01T17:01:33.384+08:00",
+      "summary": "在临时端口以回放模式启动，临时 SQLite + 独立 Redis 命名空间；首轮 12 条样本已回放完成。",
+      "request": {
+        "method": "GET",
+        "path": "/api/status"
+      },
+      "response": {
+        "mode": "replay",
+        "session_id": "8626991438c64bbfb92790e222dcc623",
+        "accepted": 12,
+        "persisted": 12,
+        "pending": 0,
+        "errors": 0,
+        "last_error": null,
+        "duplicates": 0,
+        "older": 0,
+        "replay_finished": true,
+        "writer_paused": false,
+        "symbols": {
+          "sh600000": {
+            "stale": false,
+            "last_update_ms": 1796115693246,
+            "age_ms": 134,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          },
+          "sz000001": {
+            "stale": false,
+            "last_update_ms": 1796115692823,
+            "age_ms": 557,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          }
+        },
+        "metrics": {
+          "parse_ms": {
+            "n": 12,
+            "total": 12,
+            "p50": 0.421,
+            "p95": 0.631
+          },
+          "store_ms": {
+            "n": 12,
+            "total": 12,
+            "p50": 12.484,
+            "p95": 13.637
+          },
+          "e2e_ms": {
+            "n": 0,
+            "total": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "stale": false
+      },
+      "highlights": {
+        "mode": "replay",
+        "session_id": "8626991438c64bbfb92790e222dcc623",
+        "symbols": [
+          "sh600000",
+          "sz000001"
+        ],
+        "accepted": 12,
+        "persisted": 12,
+        "pending": 0,
+        "replay_finished": true,
+        "port": 18936,
+        "sqlite": "临时目录（未触碰 data/*.db）",
+        "redis_db": 15
+      }
+    },
+    {
+      "seq": 2,
+      "title": "SSE 订阅 sz000001（平安银行）并收到快照",
+      "kind": "sse",
+      "at": "2026-12-01T17:01:33.479+08:00",
+      "summary": "GET /api/stream/sz000001 返回快照事件（event: snapshot）。",
+      "request": {
+        "method": "GET",
+        "path": "/api/stream/sz000001"
+      },
+      "response": {
+        "symbol": "sz000001",
+        "name": "平安银行",
+        "source_time": "2026-11-30T14:47:30+08:00",
+        "last_price": "12.18",
+        "qty_unit": "手",
+        "bids": [
+          {
+            "price": "12.17",
+            "qty": "974"
+          },
+          {
+            "price": "12.16",
+            "qty": "3033"
+          },
+          {
+            "price": "12.15",
+            "qty": "2648"
+          },
+          {
+            "price": "12.14",
+            "qty": "1450"
+          },
+          {
+            "price": "12.13",
+            "qty": "6749"
+          }
+        ],
+        "asks": [
+          {
+            "price": "12.18",
+            "qty": "2464"
+          },
+          {
+            "price": "12.19",
+            "qty": "5845"
+          },
+          {
+            "price": "12.20",
+            "qty": "3663"
+          },
+          {
+            "price": "12.21",
+            "qty": "2099"
+          },
+          {
+            "price": "12.22",
+            "qty": "1675"
+          }
+        ],
+        "isIndex": false,
+        "stats": {
+          "change": -0.05,
+          "change_pct": -0.41,
+          "upper": 13.45,
+          "lower": 11.01,
+          "open": 12.17,
+          "high": 12.32,
+          "low": 12.12,
+          "prev": 12.23,
+          "volume_lots": 1560807.0,
+          "amplitude_pct": 1.64,
+          "turnover_pct": 0.8,
+          "market_cap_yi": 2363.64,
+          "float_cap_yi": 2363.61,
+          "shares": 19405918198.0,
+          "float_shares": 19405684991.0,
+          "pb": 0.5,
+          "pe_ttm": 5.44,
+          "amount_yuan": 1906606163.0
+        },
+        "daily": {
+          "date": "2026-11-30",
+          "open": 12.17,
+          "high": 12.32,
+          "low": 12.12,
+          "close": 12.18
+        },
+        "extensions": {},
+        "instrument": {
+          "id": "sz000001",
+          "code": "000001",
+          "exchange": "XSHE",
+          "name": "平安银行",
+          "asset_type": "stock",
+          "unit": "元",
+          "currency": "CNY",
+          "quantity_unit": "手"
+        },
+        "source": "tencent",
+        "schema_version": 1,
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:6",
+        "version": 6,
+        "received_ms": 1796115692823,
+        "mode": "replay"
+      },
+      "highlights": {
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:6",
+        "version": 6,
+        "source_time": "2026-11-30T14:47:30+08:00",
+        "last_price": "12.18",
+        "qty_unit": "手",
+        "bids": 5,
+        "asks": 5
+      }
+    },
+    {
+      "seq": 3,
+      "title": "重放第二轮并通过 SSE 连续接收行情事件",
+      "kind": "action",
+      "at": "2026-12-01T17:01:38.773+08:00",
+      "summary": "POST /api/replay 重新回放，SSE 收到 6 个 quote 事件。",
+      "request": {
+        "method": "POST",
+        "path": "api/replay",
+        "status": 200,
+        "body": {
+          "started": true
+        }
+      },
+      "response": {
+        "mode": "replay",
+        "session_id": "8626991438c64bbfb92790e222dcc623",
+        "accepted": 24,
+        "persisted": 24,
+        "pending": 0,
+        "errors": 0,
+        "last_error": null,
+        "duplicates": 0,
+        "older": 0,
+        "replay_finished": true,
+        "writer_paused": false,
+        "symbols": {
+          "sh600000": {
+            "stale": false,
+            "last_update_ms": 1796115697931,
+            "age_ms": 227,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          },
+          "sz000001": {
+            "stale": false,
+            "last_update_ms": 1796115697527,
+            "age_ms": 631,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          }
+        },
+        "metrics": {
+          "parse_ms": {
+            "n": 24,
+            "total": 24,
+            "p50": 0.414,
+            "p95": 0.667
+          },
+          "store_ms": {
+            "n": 24,
+            "total": 24,
+            "p50": 12.484,
+            "p95": 14.036
+          },
+          "e2e_ms": {
+            "n": 0,
+            "total": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "stale": false
+      },
+      "highlights": {
+        "sse_quote_count": 6,
+        "events": [
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:7",
+            "version": 7,
+            "source_time": "2026-11-27T16:15:00+08:00",
+            "last_price": null,
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          },
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:8",
+            "version": 8,
+            "source_time": "2026-11-30T12:05:03+08:00",
+            "last_price": "12.24",
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          },
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:9",
+            "version": 9,
+            "source_time": "2026-11-30T13:00:00+08:00",
+            "last_price": "12.24",
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          },
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:10",
+            "version": 10,
+            "source_time": "2026-11-30T13:01:03+08:00",
+            "last_price": "12.23",
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          },
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:11",
+            "version": 11,
+            "source_time": "2026-11-30T13:02:00+08:00",
+            "last_price": "12.22",
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          },
+          {
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+            "version": 12,
+            "source_time": "2026-11-30T14:47:30+08:00",
+            "last_price": "12.18",
+            "qty_unit": "手",
+            "bids": 5,
+            "asks": 5
+          }
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "title": "同一事件在 Redis 与 SQLite 的比对",
+      "kind": "comparison",
+      "at": "2026-12-01T17:01:38.846+08:00",
+      "summary": "对 event_id=8626991438c64bbfb92790e222dcc623:sz000001:12 做四路比对：HTTP 最新价(=Redis)、HTTP 历史(=SQLite)、直读 Redis 键、直读 SQLite 行。",
+      "request": {
+        "method": "GET",
+        "path": "/api/latest/sz000001 与 /api/history/sz000001"
+      },
+      "response": {
+        "match": true,
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+        "http_latest": {
+          "symbol": "sz000001",
+          "name": "平安银行",
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": [
+            {
+              "price": "12.17",
+              "qty": "974"
+            },
+            {
+              "price": "12.16",
+              "qty": "3033"
+            },
+            {
+              "price": "12.15",
+              "qty": "2648"
+            },
+            {
+              "price": "12.14",
+              "qty": "1450"
+            },
+            {
+              "price": "12.13",
+              "qty": "6749"
+            }
+          ],
+          "asks": [
+            {
+              "price": "12.18",
+              "qty": "2464"
+            },
+            {
+              "price": "12.19",
+              "qty": "5845"
+            },
+            {
+              "price": "12.20",
+              "qty": "3663"
+            },
+            {
+              "price": "12.21",
+              "qty": "2099"
+            },
+            {
+              "price": "12.22",
+              "qty": "1675"
+            }
+          ],
+          "isIndex": false,
+          "stats": {
+            "change": -0.05,
+            "change_pct": -0.41,
+            "upper": 13.45,
+            "lower": 11.01,
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "prev": 12.23,
+            "volume_lots": 1560807.0,
+            "amplitude_pct": 1.64,
+            "turnover_pct": 0.8,
+            "market_cap_yi": 2363.64,
+            "float_cap_yi": 2363.61,
+            "shares": 19405918198.0,
+            "float_shares": 19405684991.0,
+            "pb": 0.5,
+            "pe_ttm": 5.44,
+            "amount_yuan": 1906606163.0
+          },
+          "daily": {
+            "date": "2026-11-30",
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "close": 12.18
+          },
+          "extensions": {},
+          "instrument": {
+            "id": "sz000001",
+            "code": "000001",
+            "exchange": "XSHE",
+            "name": "平安银行",
+            "asset_type": "stock",
+            "unit": "元",
+            "currency": "CNY",
+            "quantity_unit": "手"
+          },
+          "source": "tencent",
+          "schema_version": 1,
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+          "version": 12,
+          "received_ms": 1796115697527,
+          "mode": "replay"
+        },
+        "http_history_item": {
+          "symbol": "sz000001",
+          "name": "平安银行",
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": [
+            {
+              "price": "12.17",
+              "qty": "974"
+            },
+            {
+              "price": "12.16",
+              "qty": "3033"
+            },
+            {
+              "price": "12.15",
+              "qty": "2648"
+            },
+            {
+              "price": "12.14",
+              "qty": "1450"
+            },
+            {
+              "price": "12.13",
+              "qty": "6749"
+            }
+          ],
+          "asks": [
+            {
+              "price": "12.18",
+              "qty": "2464"
+            },
+            {
+              "price": "12.19",
+              "qty": "5845"
+            },
+            {
+              "price": "12.20",
+              "qty": "3663"
+            },
+            {
+              "price": "12.21",
+              "qty": "2099"
+            },
+            {
+              "price": "12.22",
+              "qty": "1675"
+            }
+          ],
+          "isIndex": false,
+          "stats": {
+            "change": -0.05,
+            "change_pct": -0.41,
+            "upper": 13.45,
+            "lower": 11.01,
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "prev": 12.23,
+            "volume_lots": 1560807.0,
+            "amplitude_pct": 1.64,
+            "turnover_pct": 0.8,
+            "market_cap_yi": 2363.64,
+            "float_cap_yi": 2363.61,
+            "shares": 19405918198.0,
+            "float_shares": 19405684991.0,
+            "pb": 0.5,
+            "pe_ttm": 5.44,
+            "amount_yuan": 1906606163.0
+          },
+          "daily": {
+            "date": "2026-11-30",
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "close": 12.18
+          },
+          "extensions": {},
+          "instrument": {
+            "id": "sz000001",
+            "code": "000001",
+            "exchange": "XSHE",
+            "name": "平安银行",
+            "asset_type": "stock",
+            "unit": "元",
+            "currency": "CNY",
+            "quantity_unit": "手"
+          },
+          "source": "tencent",
+          "schema_version": 1,
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+          "version": 12,
+          "received_ms": 1796115697527,
+          "mode": "replay"
+        },
+        "redis_raw": {
+          "symbol": "sz000001",
+          "name": "平安银行",
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": [
+            {
+              "price": "12.17",
+              "qty": "974"
+            },
+            {
+              "price": "12.16",
+              "qty": "3033"
+            },
+            {
+              "price": "12.15",
+              "qty": "2648"
+            },
+            {
+              "price": "12.14",
+              "qty": "1450"
+            },
+            {
+              "price": "12.13",
+              "qty": "6749"
+            }
+          ],
+          "asks": [
+            {
+              "price": "12.18",
+              "qty": "2464"
+            },
+            {
+              "price": "12.19",
+              "qty": "5845"
+            },
+            {
+              "price": "12.20",
+              "qty": "3663"
+            },
+            {
+              "price": "12.21",
+              "qty": "2099"
+            },
+            {
+              "price": "12.22",
+              "qty": "1675"
+            }
+          ],
+          "isIndex": false,
+          "stats": {
+            "change": -0.05,
+            "change_pct": -0.41,
+            "upper": 13.45,
+            "lower": 11.01,
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "prev": 12.23,
+            "volume_lots": 1560807.0,
+            "amplitude_pct": 1.64,
+            "turnover_pct": 0.8,
+            "market_cap_yi": 2363.64,
+            "float_cap_yi": 2363.61,
+            "shares": 19405918198.0,
+            "float_shares": 19405684991.0,
+            "pb": 0.5,
+            "pe_ttm": 5.44,
+            "amount_yuan": 1906606163.0
+          },
+          "daily": {
+            "date": "2026-11-30",
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "close": 12.18
+          },
+          "extensions": {},
+          "instrument": {
+            "id": "sz000001",
+            "code": "000001",
+            "exchange": "XSHE",
+            "name": "平安银行",
+            "asset_type": "stock",
+            "unit": "元",
+            "currency": "CNY",
+            "quantity_unit": "手"
+          },
+          "source": "tencent",
+          "schema_version": 1,
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+          "version": 12,
+          "received_ms": 1796115697527,
+          "mode": "replay"
+        },
+        "sqlite_row": {
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+          "session_id": "8626991438c64bbfb92790e222dcc623",
+          "symbol": "sz000001",
+          "version": 12,
+          "received_ms": 1796115697527,
+          "payload": {
+            "symbol": "sz000001",
+            "name": "平安银行",
+            "source_time": "2026-11-30T14:47:30+08:00",
+            "last_price": "12.18",
+            "qty_unit": "手",
+            "bids": [
+              {
+                "price": "12.17",
+                "qty": "974"
+              },
+              {
+                "price": "12.16",
+                "qty": "3033"
+              },
+              {
+                "price": "12.15",
+                "qty": "2648"
+              },
+              {
+                "price": "12.14",
+                "qty": "1450"
+              },
+              {
+                "price": "12.13",
+                "qty": "6749"
+              }
+            ],
+            "asks": [
+              {
+                "price": "12.18",
+                "qty": "2464"
+              },
+              {
+                "price": "12.19",
+                "qty": "5845"
+              },
+              {
+                "price": "12.20",
+                "qty": "3663"
+              },
+              {
+                "price": "12.21",
+                "qty": "2099"
+              },
+              {
+                "price": "12.22",
+                "qty": "1675"
+              }
+            ],
+            "isIndex": false,
+            "stats": {
+              "change": -0.05,
+              "change_pct": -0.41,
+              "upper": 13.45,
+              "lower": 11.01,
+              "open": 12.17,
+              "high": 12.32,
+              "low": 12.12,
+              "prev": 12.23,
+              "volume_lots": 1560807.0,
+              "amplitude_pct": 1.64,
+              "turnover_pct": 0.8,
+              "market_cap_yi": 2363.64,
+              "float_cap_yi": 2363.61,
+              "shares": 19405918198.0,
+              "float_shares": 19405684991.0,
+              "pb": 0.5,
+              "pe_ttm": 5.44,
+              "amount_yuan": 1906606163.0
+            },
+            "daily": {
+              "date": "2026-11-30",
+              "open": 12.17,
+              "high": 12.32,
+              "low": 12.12,
+              "close": 12.18
+            },
+            "extensions": {},
+            "instrument": {
+              "id": "sz000001",
+              "code": "000001",
+              "exchange": "XSHE",
+              "name": "平安银行",
+              "asset_type": "stock",
+              "unit": "元",
+              "currency": "CNY",
+              "quantity_unit": "手"
+            },
+            "source": "tencent",
+            "schema_version": 1,
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+            "version": 12,
+            "received_ms": 1796115697527,
+            "mode": "replay"
+          }
+        }
+      },
+      "highlights": {
+        "match": true,
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+        "quote": {
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+          "version": 12,
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": 5,
+          "asks": 5
+        }
+      }
+    },
+    {
+      "seq": 5,
+      "title": "暂停写库（Redis 照常更新，SQLite 停止落盘）",
+      "kind": "action",
+      "at": "2026-12-01T17:01:38.855+08:00",
+      "summary": "POST /api/replay/writer/pause；随后重放第三轮观察待写队列增长。",
+      "request": {
+        "method": "POST",
+        "path": "api/replay/writer/pause",
+        "status": 200,
+        "body": {
+          "paused": true
+        }
+      },
+      "response": {
+        "paused": true
+      },
+      "highlights": {
+        "paused": true
+      }
+    },
+    {
+      "seq": 6,
+      "title": "暂停期间：Redis 快照继续更新，待写队列增长",
+      "kind": "observation",
+      "at": "2026-12-01T17:01:43.696+08:00",
+      "summary": "重放第三轮期间连续采样 /api/status：accepted 增长、persisted 不变、pending 增长；/api/latest（Redis）已出现新事件，而 /api/history（SQLite）尚无该事件。",
+      "request": {
+        "method": "POST",
+        "path": "api/replay",
+        "status": 200,
+        "body": {
+          "started": true
+        }
+      },
+      "response": {
+        "samples": [
+          {
+            "at": "2026-12-01T17:01:38.881+08:00",
+            "accepted": 25,
+            "persisted": 24,
+            "pending": 1,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+            "latest_version": 12
+          },
+          {
+            "at": "2026-12-01T17:01:39.318+08:00",
+            "accepted": 26,
+            "persisted": 24,
+            "pending": 2,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:13",
+            "latest_version": 13
+          },
+          {
+            "at": "2026-12-01T17:01:39.753+08:00",
+            "accepted": 27,
+            "persisted": 24,
+            "pending": 3,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:14",
+            "latest_version": 14
+          },
+          {
+            "at": "2026-12-01T17:01:40.192+08:00",
+            "accepted": 28,
+            "persisted": 24,
+            "pending": 4,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:14",
+            "latest_version": 14
+          },
+          {
+            "at": "2026-12-01T17:01:40.626+08:00",
+            "accepted": 29,
+            "persisted": 24,
+            "pending": 5,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.053+08:00",
+            "accepted": 30,
+            "persisted": 24,
+            "pending": 6,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.491+08:00",
+            "accepted": 31,
+            "persisted": 24,
+            "pending": 7,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.926+08:00",
+            "accepted": 32,
+            "persisted": 24,
+            "pending": 8,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:16",
+            "latest_version": 16
+          },
+          {
+            "at": "2026-12-01T17:01:42.362+08:00",
+            "accepted": 33,
+            "persisted": 24,
+            "pending": 9,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:17",
+            "latest_version": 17
+          },
+          {
+            "at": "2026-12-01T17:01:42.800+08:00",
+            "accepted": 34,
+            "persisted": 24,
+            "pending": 10,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:17",
+            "latest_version": 17
+          },
+          {
+            "at": "2026-12-01T17:01:43.236+08:00",
+            "accepted": 35,
+            "persisted": 24,
+            "pending": 11,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+            "latest_version": 18
+          },
+          {
+            "at": "2026-12-01T17:01:43.674+08:00",
+            "accepted": 36,
+            "persisted": 24,
+            "pending": 12,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+            "latest_version": 18
+          }
+        ],
+        "pending_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+        "redis_latest": {
+          "symbol": "sz000001",
+          "name": "平安银行",
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": [
+            {
+              "price": "12.17",
+              "qty": "974"
+            },
+            {
+              "price": "12.16",
+              "qty": "3033"
+            },
+            {
+              "price": "12.15",
+              "qty": "2648"
+            },
+            {
+              "price": "12.14",
+              "qty": "1450"
+            },
+            {
+              "price": "12.13",
+              "qty": "6749"
+            }
+          ],
+          "asks": [
+            {
+              "price": "12.18",
+              "qty": "2464"
+            },
+            {
+              "price": "12.19",
+              "qty": "5845"
+            },
+            {
+              "price": "12.20",
+              "qty": "3663"
+            },
+            {
+              "price": "12.21",
+              "qty": "2099"
+            },
+            {
+              "price": "12.22",
+              "qty": "1675"
+            }
+          ],
+          "isIndex": false,
+          "stats": {
+            "change": -0.05,
+            "change_pct": -0.41,
+            "upper": 13.45,
+            "lower": 11.01,
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "prev": 12.23,
+            "volume_lots": 1560807.0,
+            "amplitude_pct": 1.64,
+            "turnover_pct": 0.8,
+            "market_cap_yi": 2363.64,
+            "float_cap_yi": 2363.61,
+            "shares": 19405918198.0,
+            "float_shares": 19405684991.0,
+            "pb": 0.5,
+            "pe_ttm": 5.44,
+            "amount_yuan": 1906606163.0
+          },
+          "daily": {
+            "date": "2026-11-30",
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "close": 12.18
+          },
+          "extensions": {},
+          "instrument": {
+            "id": "sz000001",
+            "code": "000001",
+            "exchange": "XSHE",
+            "name": "平安银行",
+            "asset_type": "stock",
+            "unit": "元",
+            "currency": "CNY",
+            "quantity_unit": "手"
+          },
+          "source": "tencent",
+          "schema_version": 1,
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+          "version": 18,
+          "received_ms": 1796115702929,
+          "mode": "replay"
+        },
+        "history_has_pending": false
+      },
+      "highlights": {
+        "persisted_before": 24,
+        "pending_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+        "samples": [
+          {
+            "at": "2026-12-01T17:01:38.881+08:00",
+            "accepted": 25,
+            "persisted": 24,
+            "pending": 1,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:12",
+            "latest_version": 12
+          },
+          {
+            "at": "2026-12-01T17:01:39.318+08:00",
+            "accepted": 26,
+            "persisted": 24,
+            "pending": 2,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:13",
+            "latest_version": 13
+          },
+          {
+            "at": "2026-12-01T17:01:39.753+08:00",
+            "accepted": 27,
+            "persisted": 24,
+            "pending": 3,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:14",
+            "latest_version": 14
+          },
+          {
+            "at": "2026-12-01T17:01:40.192+08:00",
+            "accepted": 28,
+            "persisted": 24,
+            "pending": 4,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:14",
+            "latest_version": 14
+          },
+          {
+            "at": "2026-12-01T17:01:40.626+08:00",
+            "accepted": 29,
+            "persisted": 24,
+            "pending": 5,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.053+08:00",
+            "accepted": 30,
+            "persisted": 24,
+            "pending": 6,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.491+08:00",
+            "accepted": 31,
+            "persisted": 24,
+            "pending": 7,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:15",
+            "latest_version": 15
+          },
+          {
+            "at": "2026-12-01T17:01:41.926+08:00",
+            "accepted": 32,
+            "persisted": 24,
+            "pending": 8,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:16",
+            "latest_version": 16
+          },
+          {
+            "at": "2026-12-01T17:01:42.362+08:00",
+            "accepted": 33,
+            "persisted": 24,
+            "pending": 9,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:17",
+            "latest_version": 17
+          },
+          {
+            "at": "2026-12-01T17:01:42.800+08:00",
+            "accepted": 34,
+            "persisted": 24,
+            "pending": 10,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:17",
+            "latest_version": 17
+          },
+          {
+            "at": "2026-12-01T17:01:43.236+08:00",
+            "accepted": 35,
+            "persisted": 24,
+            "pending": 11,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+            "latest_version": 18
+          },
+          {
+            "at": "2026-12-01T17:01:43.674+08:00",
+            "accepted": 36,
+            "persisted": 24,
+            "pending": 12,
+            "latest_event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+            "latest_version": 18
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "title": "恢复写库并等待待写队列排空",
+      "kind": "action",
+      "at": "2026-12-01T17:01:43.719+08:00",
+      "summary": "POST /api/replay/writer/resume；等待 pending 归零。",
+      "request": {
+        "method": "POST",
+        "path": "api/replay/writer/resume",
+        "status": 200,
+        "body": {
+          "paused": false
+        }
+      },
+      "response": {
+        "mode": "replay",
+        "session_id": "8626991438c64bbfb92790e222dcc623",
+        "accepted": 36,
+        "persisted": 36,
+        "pending": 0,
+        "errors": 0,
+        "last_error": null,
+        "duplicates": 0,
+        "older": 0,
+        "replay_finished": true,
+        "writer_paused": false,
+        "symbols": {
+          "sh600000": {
+            "stale": false,
+            "last_update_ms": 1796115703334,
+            "age_ms": 382,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          },
+          "sz000001": {
+            "stale": false,
+            "last_update_ms": 1796115702929,
+            "age_ms": 787,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          }
+        },
+        "metrics": {
+          "parse_ms": {
+            "n": 36,
+            "total": 36,
+            "p50": 0.446,
+            "p95": 0.837
+          },
+          "store_ms": {
+            "n": 36,
+            "total": 36,
+            "p50": 13.126,
+            "p95": 4434.127
+          },
+          "e2e_ms": {
+            "n": 0,
+            "total": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "stale": false
+      },
+      "highlights": {
+        "paused": false,
+        "accepted": 36,
+        "persisted": 36,
+        "pending": 0
+      }
+    },
+    {
+      "seq": 8,
+      "title": "恢复写库后按同一事件 ID 查询成功",
+      "kind": "observation",
+      "at": "2026-12-01T17:01:43.772+08:00",
+      "summary": "恢复后查询 /api/history/sz000001，找到暂停期间的新事件 8626991438c64bbfb92790e222dcc623:sz000001:18。",
+      "request": {
+        "method": "GET",
+        "path": "/api/history/sz000001?limit=100"
+      },
+      "response": {
+        "found": true,
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+        "history_item": {
+          "symbol": "sz000001",
+          "name": "平安银行",
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": [
+            {
+              "price": "12.17",
+              "qty": "974"
+            },
+            {
+              "price": "12.16",
+              "qty": "3033"
+            },
+            {
+              "price": "12.15",
+              "qty": "2648"
+            },
+            {
+              "price": "12.14",
+              "qty": "1450"
+            },
+            {
+              "price": "12.13",
+              "qty": "6749"
+            }
+          ],
+          "asks": [
+            {
+              "price": "12.18",
+              "qty": "2464"
+            },
+            {
+              "price": "12.19",
+              "qty": "5845"
+            },
+            {
+              "price": "12.20",
+              "qty": "3663"
+            },
+            {
+              "price": "12.21",
+              "qty": "2099"
+            },
+            {
+              "price": "12.22",
+              "qty": "1675"
+            }
+          ],
+          "isIndex": false,
+          "stats": {
+            "change": -0.05,
+            "change_pct": -0.41,
+            "upper": 13.45,
+            "lower": 11.01,
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "prev": 12.23,
+            "volume_lots": 1560807.0,
+            "amplitude_pct": 1.64,
+            "turnover_pct": 0.8,
+            "market_cap_yi": 2363.64,
+            "float_cap_yi": 2363.61,
+            "shares": 19405918198.0,
+            "float_shares": 19405684991.0,
+            "pb": 0.5,
+            "pe_ttm": 5.44,
+            "amount_yuan": 1906606163.0
+          },
+          "daily": {
+            "date": "2026-11-30",
+            "open": 12.17,
+            "high": 12.32,
+            "low": 12.12,
+            "close": 12.18
+          },
+          "extensions": {},
+          "instrument": {
+            "id": "sz000001",
+            "code": "000001",
+            "exchange": "XSHE",
+            "name": "平安银行",
+            "asset_type": "stock",
+            "unit": "元",
+            "currency": "CNY",
+            "quantity_unit": "手"
+          },
+          "source": "tencent",
+          "schema_version": 1,
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+          "version": 18,
+          "received_ms": 1796115702929,
+          "mode": "replay"
+        },
+        "sqlite_row": {
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+          "session_id": "8626991438c64bbfb92790e222dcc623",
+          "symbol": "sz000001",
+          "version": 18,
+          "received_ms": 1796115702929,
+          "payload": {
+            "symbol": "sz000001",
+            "name": "平安银行",
+            "source_time": "2026-11-30T14:47:30+08:00",
+            "last_price": "12.18",
+            "qty_unit": "手",
+            "bids": [
+              {
+                "price": "12.17",
+                "qty": "974"
+              },
+              {
+                "price": "12.16",
+                "qty": "3033"
+              },
+              {
+                "price": "12.15",
+                "qty": "2648"
+              },
+              {
+                "price": "12.14",
+                "qty": "1450"
+              },
+              {
+                "price": "12.13",
+                "qty": "6749"
+              }
+            ],
+            "asks": [
+              {
+                "price": "12.18",
+                "qty": "2464"
+              },
+              {
+                "price": "12.19",
+                "qty": "5845"
+              },
+              {
+                "price": "12.20",
+                "qty": "3663"
+              },
+              {
+                "price": "12.21",
+                "qty": "2099"
+              },
+              {
+                "price": "12.22",
+                "qty": "1675"
+              }
+            ],
+            "isIndex": false,
+            "stats": {
+              "change": -0.05,
+              "change_pct": -0.41,
+              "upper": 13.45,
+              "lower": 11.01,
+              "open": 12.17,
+              "high": 12.32,
+              "low": 12.12,
+              "prev": 12.23,
+              "volume_lots": 1560807.0,
+              "amplitude_pct": 1.64,
+              "turnover_pct": 0.8,
+              "market_cap_yi": 2363.64,
+              "float_cap_yi": 2363.61,
+              "shares": 19405918198.0,
+              "float_shares": 19405684991.0,
+              "pb": 0.5,
+              "pe_ttm": 5.44,
+              "amount_yuan": 1906606163.0
+            },
+            "daily": {
+              "date": "2026-11-30",
+              "open": 12.17,
+              "high": 12.32,
+              "low": 12.12,
+              "close": 12.18
+            },
+            "extensions": {},
+            "instrument": {
+              "id": "sz000001",
+              "code": "000001",
+              "exchange": "XSHE",
+              "name": "平安银行",
+              "asset_type": "stock",
+              "unit": "元",
+              "currency": "CNY",
+              "quantity_unit": "手"
+            },
+            "source": "tencent",
+            "schema_version": 1,
+            "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+            "version": 18,
+            "received_ms": 1796115702929,
+            "mode": "replay"
+          }
+        }
+      },
+      "highlights": {
+        "found": true,
+        "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+        "quote": {
+          "event_id": "8626991438c64bbfb92790e222dcc623:sz000001:18",
+          "version": 18,
+          "source_time": "2026-11-30T14:47:30+08:00",
+          "last_price": "12.18",
+          "qty_unit": "手",
+          "bids": 5,
+          "asks": 5
+        }
+      }
+    },
+    {
+      "seq": 9,
+      "title": "最终状态与采样结论",
+      "kind": "observation",
+      "at": "2026-12-01T17:01:43.772+08:00",
+      "summary": "采集结束前的最终状态；临时 SQLite 与 Redis 键随后被清理。",
+      "request": {
+        "method": "GET",
+        "path": "/api/status"
+      },
+      "response": {
+        "mode": "replay",
+        "session_id": "8626991438c64bbfb92790e222dcc623",
+        "accepted": 36,
+        "persisted": 36,
+        "pending": 0,
+        "errors": 0,
+        "last_error": null,
+        "duplicates": 0,
+        "older": 0,
+        "replay_finished": true,
+        "writer_paused": false,
+        "symbols": {
+          "sh600000": {
+            "stale": false,
+            "last_update_ms": 1796115703334,
+            "age_ms": 382,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          },
+          "sz000001": {
+            "stale": false,
+            "last_update_ms": 1796115702929,
+            "age_ms": 787,
+            "source_time": "2026-11-30T14:47:30+08:00"
+          }
+        },
+        "metrics": {
+          "parse_ms": {
+            "n": 36,
+            "total": 36,
+            "p50": 0.446,
+            "p95": 0.837
+          },
+          "store_ms": {
+            "n": 36,
+            "total": 36,
+            "p50": 13.126,
+            "p95": 4434.127
+          },
+          "e2e_ms": {
+            "n": 0,
+            "total": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "stale": false
+      },
+      "highlights": {
+        "accepted": 36,
+        "persisted": 36,
+        "pending": 0,
+        "errors": 0
+      }
+    }
+  ],
+  "result": {
+    "ok": true,
+    "checks": [
+      {
+        "name": "独立 Redis 命名空间",
+        "passed": true,
+        "detail": "仅使用 redis://127.0.0.1:6387/15；8765/8766 的 db 0 不被触碰"
+      },
+      {
+        "name": "Redis 与 SQLite 同事件一致",
+        "passed": true,
+        "detail": "event_id=8626991438c64bbfb92790e222dcc623:sz000001:12 在 HTTP latest / Redis / HTTP history / SQLite 四路一致"
+      },
+      {
+        "name": "暂停写库生效",
+        "passed": true,
+        "detail": "POST /api/replay/writer/pause → paused=True"
+      },
+      {
+        "name": "暂停期间待写队列增长、SQLite 不变",
+        "passed": true,
+        "detail": "persisted 保持 24，pending 增长，最新事件 8626991438c64bbfb92790e222dcc623:sz000001:18 尚未出现在 SQLite 历史"
+      },
+      {
+        "name": "恢复写库后可查同 ID",
+        "passed": true,
+        "detail": "恢复后 /api/history 与直读 SQLite 均能查到 event_id=8626991438c64bbfb92790e222dcc623:sz000001:18"
+      }
+    ]
+  }
+}

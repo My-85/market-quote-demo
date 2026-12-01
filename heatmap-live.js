@@ -10,9 +10,9 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate, lifecycle) {
   var baseDate = String(snapshotDate || "");
   baseDate = /^\d{4}-\d{2}-\d{2}/.test(baseDate) ? baseDate.slice(0, 10) : "0000-00-00";
   var total = rows.length;
-  const urls=[];
+  const batches=[];
   for(let i=0;i<total;i+=240){
-    urls.push("https://qt.gtimg.cn/q="+rows.slice(i,i+240).map(row=>row.id).join(","));
+    batches.push(rows.slice(i,i+240).map(row=>row.id));
   }
   var whitelist = new Map();
   var lastStamp = new Map();
@@ -158,26 +158,26 @@ function startHeatmapFeed(rows, onBatch, onStatus, snapshotDate, lifecycle) {
     var error = false, received = 0, quotes = [];
     const answered=new Set();
     try {
-      let next=0, queue=urls;
+      let next=0, queue=batches;
       async function worker(){
         while(gen===generation && next<queue.length){
-          const url=queue[next++];
+          const batch=queue[next++];
           try{
-            const response=await tencentText(url,ctrl.signal);
+            const text=await ChartRelay.quoteText(batch,ctrl.signal);
             if(gen!==generation)return;
-            quotes.push(...parseQuotes(response.text,answered));
+            quotes.push(...parseQuotes(text,answered));
           }catch(e){
             if(ctrl.signal.aborted)return;
             error=true;
           }
         }
       }
-      await Promise.all(Array.from({length:Math.min(4,urls.length)},worker));
+      await Promise.all(Array.from({length:Math.min(4,batches.length)},worker));
       if (gen !== generation) return;
       if (answered.size && answered.size<total){
         const missing=rows.filter(r=>!answered.has(r.id));
         queue=[];next=0;
-        for(let i=0;i<missing.length;i+=100)queue.push("https://qt.gtimg.cn/q="+missing.slice(i,i+100).map(r=>r.id).join(","));
+        for(let i=0;i<missing.length;i+=100)queue.push(missing.slice(i,i+100).map(r=>r.id));
         await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
         if(gen!==generation)return;
       }

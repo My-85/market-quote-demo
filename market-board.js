@@ -170,12 +170,10 @@
         }catch(err){if(signal.aborted)throw err;tencentUnavailableUntil=Date.now()+60000;}
       }
       const id=row.id.slice(2);
-      const params=new URLSearchParams({secid:(row.id.startsWith('sh')?'1.':'0.')+id,klt:'101',fqt:'0',
-        end:day.replaceAll('-',''),lmt:'30',fields1:'f1,f2,f3',fields2:'f51,f52,f53,f54,f55'});
-      const reply=await fetch('https://push2his.eastmoney.com/api/qt/stock/kline/get?'+params,
-        {signal:AbortSignal.any([signal,AbortSignal.timeout(7000)])});
-      if(!reply.ok)throw Error(reply.status);
-      const {data}=await reply.json();
+      const data=await ChartRelay.getJSON('/api/chart/eastmoney/kline',{
+        secid:(row.id.startsWith('sh')?'1.':'0.')+id,klt:'101',fqt:'0',
+        end:day.replaceAll('-',''),lmt:'30'
+      },signal,15000);
       if(data?.code!==id || !Array.isArray(data.klines))throw Error('缺少日K');
       return data.klines.map(s=>{const [date,o,c,h,l]=s.split(',');
         return {date,open:+o,close:+c,high:+h,low:+l};

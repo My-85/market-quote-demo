@@ -22,10 +22,12 @@ window.MarketTools = function (host,assistantHost,getCurrent,lookup) {
     host.querySelector('[data-zone]').textContent='等待读取已收盘行情';
     host.querySelector('[data-cross]').textContent='';
     host.querySelector('[data-alert]').textContent='';
+    if(window.AnomalyPanel)window.AnomalyPanel.reset();
   }
   const transient=new Map();
   function update(q,prev,bars){
     viewed=q.symbol;
+    if(window.AnomalyPanel)window.AnomalyPanel.update(q,bars);
     host.hidden=q.source==='eastmoney-futures';
     if(host.hidden){assistant.update(q,prev,bars.filter(b=>b.date+'T15:00:00'<=q.source_time.slice(0,19)));return}
     showSaved(q.symbol);

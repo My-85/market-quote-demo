@@ -1,0 +1,121 @@
+/* world.css — 全球全景（美股 / 外汇）页面样式，仅作用于本页，不修改共享样式文件。 */
+:root{font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif;color:#e6ebf3;background:#10141a;color-scheme:dark;--line:#323945;--muted:#a6afbc;--panel:#191f28}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit;background:#202935;border:1px solid #3b4655;border-radius:4px}
+button,select{cursor:pointer}
+button:hover,a:hover{color:white;background:#334052}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #eac456;outline-offset:-2px}
+a{color:#b7d6ff}
+[hidden]{display:none!important}
+
+/* 页头导航（覆盖共享浅色样式，确保本页始终为深色） */
+.market-nav a{background:#263344;color:#cbd7e7;border:1px solid transparent}
+.market-nav a[aria-current],.market-nav a:hover{background:#3b516b;color:#fff}
+
+.top{display:flex;align-items:center;gap:14px;min-height:51px;background:#202632;border-bottom:1px solid var(--line);padding:8px 16px;flex-wrap:wrap}
+.top h1{font-size:21px;margin:0;white-space:nowrap}
+.stamp{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.stamp time,.stamp span{font-size:12px;color:#aeb9c6}
+.stamp button{padding:5px 10px}
+
+.workspace{display:grid;grid-template-columns:196px minmax(0,1fr);flex:1;min-height:0}
+aside{background:var(--panel);padding:12px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:9px;overflow-y:auto}
+.caption{margin:0;color:var(--muted);font-size:12px}
+aside fieldset{margin:0;padding:6px 8px;border:1px solid var(--line);display:grid;gap:3px;font-size:12px}
+aside legend{color:#c2cdd9;padding:0 4px;font-size:12px}
+aside fieldset label{display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;color:#cdd6e0}
+aside fieldset input{margin:0;accent-color:#86b7ec}
+.group-list{display:grid;gap:2px}
+.group-list button{border:0;border-radius:1px;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:7px 9px;background:transparent;color:#cdd6e0}
+.group-list button[aria-pressed=true]{background:#303d50;box-shadow:inset 3px 0 #92b8eb;color:#fff}
+.group-list small{color:var(--muted);font-variant-numeric:tabular-nums}
+.search{display:flex;gap:5px}
+.search input{min-width:0;width:100%;padding:5px 7px}
+.search button{padding:5px 9px;white-space:nowrap}
+.hint{margin:0;font-size:11px;color:var(--muted)}
+
+main{min-width:0;display:flex;flex-direction:column}
+.toolbar{min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:5px 12px;gap:7px;flex-wrap:wrap}
+h2{margin:0;font-size:16px}
+.summary{display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 12px;font-size:12px;color:#c7ced6;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.summary b{font-weight:650;color:#e6ebf3}
+.plot{flex:1;min-height:430px;position:relative;background:#11161b}
+.plot canvas{display:block;width:100%;height:100%}
+.hover{position:absolute;z-index:3;pointer-events:none;background:#10141acc;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;color:#e6ebf3;font-variant-numeric:tabular-nums;box-shadow:0 4px 16px #000a;max-width:280px}
+.hover strong{display:block;font-size:13px}
+
+#breadth{font-size:13px;line-height:1.9;border-block:1px solid var(--line);padding:8px 0}
+#breadth span{display:inline-block;margin-right:6px}
+#breadth b{font-variant-numeric:tabular-nums}
+.up{color:#ff8685}.down{color:#55d799}.flat{color:#c1c7d1}
+
+footer{background:#151a21;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 14px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+footer p{margin:0}
+.legend{display:flex;align-items:center;gap:8px}
+#bins{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+#bins span{border-radius:2px;padding:3px 5px;color:white;white-space:nowrap;font-size:11px}
+
+/* 详情面板（浅色，承载 K 线与指标） */
+#inspector{position:fixed;top:8px;left:8px;z-index:20;width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:#edf1f5;color:#172331;border:1px solid #7c8a98;box-shadow:0 8px 30px #0007;border-radius:6px;font-variant-numeric:tabular-nums;color-scheme:light}
+.tip-head,.tip-top{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 9px}
+#tip-path{font-size:12px;color:#4b5d70}
+#tip-close{border:0;padding:2px 8px;color:#263849;background:transparent;font-size:16px;line-height:1}
+#tip-close:hover{background:#dbe3ea;color:#172331}
+.tip-head{background:#253340;color:#fff;font-size:15px}
+#tip-name{font-size:16px}
+#tip-price{font-weight:650}
+.tip-head .up{color:#ff9b99}.tip-head .down{color:#77d19c}
+.quote-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#d5dde5;border-bottom:1px solid #ccd3db}
+.quote-grid .cell{background:#f4f7fa;padding:5px 8px;font-size:12px;min-width:0;overflow:hidden}
+.quote-grid .cell b{display:block;font-weight:400;color:#5a6b7d;font-size:11px}
+.quote-grid .cell span{font-weight:600;overflow-wrap:anywhere}
+.quote-grid .cell .up{color:#c23a45}.quote-grid .cell .down{color:#0d7a51}.quote-grid .cell .flat{color:#566578}
+.chart-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 9px;font-size:13px;color:#244361}
+.chart-controls label{display:inline-flex;align-items:center;gap:5px}
+.chart-controls select,.chart-controls button{font:inherit;color:#244361;background:#f5f8fb;border:1px solid #bacbdb;border-radius:5px;padding:4px 7px}
+.chart-controls button:hover{background:#e4ebf2;color:#172331}
+.replay{display:inline-flex;align-items:center;gap:3px;margin-left:auto}
+.replay button{min-width:27px}
+.replay .lbl{font-size:12px;color:#5a6b7d;min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
+#chart-axis-wrap{padding:0 4px}
+#chart-axis-wrap svg{display:block;width:100%;cursor:grab;user-select:none}
+#chart-axis-wrap svg:active{cursor:grabbing}
+#indicator-pane{margin-top:4px;border-top:1px solid #d5e0e9}
+.chart-values{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 9px;font-size:12px;color:#33475d;border-top:1px solid #d5e0e9}
+.chart-values .up{color:#c23a45}.chart-values .down{color:#0d7a51}
+.anomaly{margin:8px 9px 0;padding:7px 9px;background:#fff7e6;border:1px solid #e7d5a8;border-radius:5px;font-size:12px;color:#7a5b18;line-height:1.6}
+.anomaly:empty{display:none}
+.chart-note{margin:6px 9px 10px;font-size:12px;color:#5a6b7d}
+.chart-note:empty{display:none}
+
+/* 行情问答 */
+.qa{position:fixed;right:14px;bottom:14px;z-index:30;width:min(360px,calc(100vw - 28px));background:#1a212b;border:1px solid #3b4655;border-radius:10px;box-shadow:0 10px 34px #0009;color:#e6ebf3;color-scheme:dark}
+.qa-head{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid #323945;font-size:14px}
+.qa-head button{border:0;background:transparent;color:#a6afbc;font-size:16px;padding:0 4px;line-height:1}
+.qa-head button:hover{background:transparent;color:white}
+.qa form{display:flex;gap:6px;padding:10px 12px 4px}
+.qa input{flex:1;min-width:0;padding:7px 9px}
+.qa button{padding:7px 12px;background:#204c75;border-color:#204c75;color:white}
+.qa button:hover{background:#2a5d8f;color:white}
+.qa-answer{padding:6px 12px 12px;font-size:13px;line-height:1.65;color:#cfd8e4;font-variant-numeric:tabular-nums;max-height:52dvh;overflow:auto;white-space:pre-wrap}
+.qa-answer:empty{display:none}
+.qa-answer .up{color:#ff8685}.qa-answer .down{color:#55d799}
+
+@media(max-width:760px){
+  .workspace{display:flex;flex-direction:column}
+  aside{padding:6px 8px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}
+  aside>.caption,aside .hint{display:none}
+  aside fieldset{padding:3px 6px;gap:1px}
+  .group-list{display:flex;overflow-x:auto;gap:2px;width:100%}
+  .group-list button{flex-shrink:0;white-space:nowrap}
+  .search{width:100%}
+  #breadth{width:100%;border:0;padding:2px 0;font-size:12px}
+  .plot{height:calc(100dvh - 250px);min-height:420px}
+  .quote-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media(min-width:761px){
+  body{height:100dvh;min-height:575px;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+  main,aside{min-height:0}
+  .plot{height:auto;min-height:0}
+}

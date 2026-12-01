@@ -198,7 +198,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <main>
 <header>
 <h1>期货行情中心</h1>
-<nav class="market-nav" aria-label="市场全景"><a href="./heatmap.html">股票全景</a><a aria-current="page" href="./futures-map.html">期货全景</a></nav>
+<nav class="market-nav" aria-label="市场全景"><a href="./heatmap.html">A股全景</a><a aria-current="page" href="./futures-map.html">期货全景</a><a href="./world.html?market=us">美股全景</a><a href="./world.html?market=fx">外汇全景</a><a href="./review.html">验收演示</a></nav>
 <div class="badges">
 <span id="mode" class="badge live">分钟行情</span>
 <span id="connection" class="badge" role="status">正在查询</span>
@@ -352,6 +352,16 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 </div>
 <p id="history-note" class="muted small" role="status">尚未查询。</p>
 </section>
+
+<section class="panel" id="anomaly-panel" aria-label="量价异常">
+<div class="section-head">
+<div><h2>量价异常</h2><p class="muted small">与 RSI 告警独立，复用 MarketSignals.anomaly 分析。</p></div>
+<span data-anomaly-badge class="badge">—</span>
+</div>
+<p data-anomaly-date class="muted small">检测日期：—</p>
+<p data-anomaly-range class="muted small">检测范围：最近 21 根已收盘柱，最近一根对照前 20 根作为基线。</p>
+<p data-anomaly-result class="muted small" role="status">等待已收盘行情到达后自动检测。</p>
+</section>
 </main>
 <script src="tencent.js?v=charts-2"></script>
 <script src="chart-cursor.js"></script>
@@ -361,6 +371,7 @@ nav{display:flex;gap:8px;margin-right:auto}nav a{padding:5px 12px;text-decoratio
 <script src="cffex.js?v=charts-2"></script>
 <script src="quote-hub.js?v=charts-2"></script>
 <script src="signals.js?v=charts-2"></script>
+<script src="anomaly-panel.js?v=charts-2"></script>
 <script src="daily-cci.js"></script>
 <script src="domestic-futures.js"></script>
 <script src="./indicator-series.js?v=charts-2"></script><script src="./market-frames.js?v=charts-2"></script><script src="./indicator-pane.js?v=charts-2"></script><script src="./chart-axes.js?v=pan-1"></script>

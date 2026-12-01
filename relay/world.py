@@ -439,6 +439,14 @@ def _fx_universe() -> list[dict[str, str]]:
         # 亚洲货币
         ("USDCNY", "亚洲货币"), ("USDHKD", "亚洲货币"), ("USDSGD", "亚洲货币"),
         ("USDKRW", "亚洲货币"),
+        ("GBPJPY", "交叉货币对"), ("GBPCHF", "交叉货币对"),
+        ("GBPCAD", "交叉货币对"), ("GBPAUD", "交叉货币对"), ("GBPNZD", "交叉货币对"),
+        ("AUDJPY", "交叉货币对"), ("AUDNZD", "交叉货币对"), ("AUDCAD", "交叉货币对"), ("AUDCHF", "交叉货币对"),
+        ("CADJPY", "交叉货币对"), ("CADCHF", "交叉货币对"), ("CHFJPY", "交叉货币对"),
+        ("NZDJPY", "交叉货币对"), ("NZDCAD", "交叉货币对"), ("NZDCHF", "交叉货币对"),
+        ("USDCNH", "亚洲货币"), ("USDINR", "亚洲货币"), ("USDTHB", "亚洲货币"),
+        ("USDSEK", "欧洲货币"), ("USDNOK", "欧洲货币"), ("USDDKK", "欧洲货币"),
+        ("USDPLN", "欧洲货币"), ("USDTRY", "新兴市场"), ("USDZAR", "新兴市场"), ("USDMXN", "新兴市场"),
     ]:
         base, quote = sym[:3], sym[3:6]
         name = f"{_CURRENCY_CN.get(base, base)}/{_CURRENCY_CN.get(quote, quote)}"
@@ -547,7 +555,7 @@ class MarketAdapter:
             row.update(price=None, previous=None, change_pct=None, volume=None, source_time=None)
         else:
             row.update(price=q["price"], previous=q["previous"], change_pct=q["change_pct"],
-                       volume=q["volume"], source_time=q["source_time"])
+                       volume=q["volume"], source_time=q["source_time"], source=q.get("source", self._quote_source))
         return row
 
     def _board_warning(self, missing: list[str]) -> Optional[str]:
@@ -759,6 +767,26 @@ class UsAdapter(MarketAdapter):
 class FxAdapter(MarketAdapter):
     market = "fx"
     quote_sources = ("tencent", "yahoo", "frankfurter")
+
+    async def _quote_tencent(self):
+        result = await super()._quote_tencent()
+        if not result:
+            return result
+        missing = [u["symbol"] for u in self.universe if not (result.get(u["symbol"]) or {}).get("price")]
+        if not missing:
+            return result
+        sem = asyncio.Semaphore(4)
+        async def supplement(code):
+            async with sem:
+                try:
+                    raw = await self._yahoo_chart_json(code, "1d", "1d")
+                    quote, _ = _parse_yahoo(raw, fx=True)
+                    if quote and quote["price"] is not None:
+                        result[code] = {**quote, "source": "yahoo"}
+                except (httpx.HTTPError, ValueError, RuntimeError):
+                    pass
+        await asyncio.gather(*(supplement(code) for code in missing))
+        return result
 
     def build_universe(self):
         return _fx_universe()

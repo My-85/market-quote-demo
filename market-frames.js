@@ -2,25 +2,7 @@
 window.MarketFrames = (() => {
   const names={'5m':'5分钟','15m':'15分钟','30m':'30分钟','60m':'60分钟',daily:'日线',weekly:'周线',monthly:'月线'};
   const codes={'5m':5,'15m':15,'30m':30,'60m':60,daily:101,weekly:102,monthly:103};
-  let serial=0;
   const cache=new Map();
-  function scriptData(urlFor,signal){
-    const key='__marketBars'+(++serial);
-    return new Promise((resolve,reject)=>{
-      const tag=document.createElement('script');
-      const abort=()=>finish(signal.reason || Error('已取消'));
-      const timer=setTimeout(()=>finish(Error('K线源超时')),9000);
-      function finish(error){
-        const value=window[key];delete window[key];clearTimeout(timer);tag.remove();
-        tag.onload=tag.onerror=null;signal?.removeEventListener('abort',abort);
-        if(error)reject(error);else resolve(value);
-      }
-      if(signal?.aborted){abort();return;}
-      Object.defineProperty(window,key,{value:undefined,writable:true,configurable:true});
-      signal?.addEventListener('abort',abort,{once:true});
-      tag.onload=()=>finish();tag.onerror=()=>finish(Error('K线源暂不可用'));tag.src=urlFor(key);document.head.append(tag);
-    });
-  }
   function combine(rows,frame){
     const periods=new Map();
     for(const b of rows){
@@ -37,16 +19,17 @@ window.MarketFrames = (() => {
     const equity=!row, intraday=frame.endsWith('m');
     if(equity&&!intraday){
       const type={daily:'day',weekly:'week',monthly:'month'}[frame];
-      const raw=await scriptData(k=>'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+id+','+type+',,,320,&_var='+k,signal);
-      return raw.data[id][type].map(([date,o,c,h,l,v])=>({date,open:Number(o),close:Number(c),high:Number(h),low:Number(l),volume:tencentQuantity(v)}));
+      const raw=await ChartRelay.getJSON('/api/chart/kline/'+id,{period:type,limit:320},signal,15000);
+      return (raw[type]||[]).map(([date,o,c,h,l,v])=>({date,open:Number(o),close:Number(c),high:Number(h),low:Number(l),volume:tencentQuantity(v)}));
     }
     let code=row?.contract;
     if(row?.exchange==='郑商所')code=code.replace(/^(\D+)(\d)(\d\d)$/,(all,p,y,m)=>{
       const base=Number(row.date.slice(0,4)), year=base+((Number(y)-base%10+10)%10);
       return p+String(year).slice(2)+m;
     });
-    const raw=await scriptData(k=>equity?'https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20'+k+'=/CN_MarketDataService.getKLineData?symbol='+id+'&scale='+codes[frame]+'&ma=no&datalen=320':
-      'https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20'+k+'=/InnerFuturesNewService.'+(intraday?'getFewMinLine':'getDailyKLine')+'?symbol='+encodeURIComponent(code)+(intraday?'&type='+codes[frame]:''),signal);
+    const raw=equity
+      ? await ChartRelay.getJSON('/api/chart/intraday/'+id,{scale:codes[frame]},signal,15000)
+      : await ChartRelay.getJSON('/api/chart/futures/'+(intraday?'minutes':'bars')+'/'+encodeURIComponent(code),intraday?{type:codes[frame]}:null,signal,15000);
     const rows=raw.map(b=>({date:String(b.d??b.day).slice(0,intraday?16:10),open:tencentPrice(b.o??b.open),close:tencentPrice(b.c??b.close),high:tencentPrice(b.h??b.high),low:tencentPrice(b.l??b.low),volume:tencentQuantity(b.v??b.volume)}))
       .filter(b=>b.open>0&&b.close>0&&b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close)).sort((a,b)=>a.date.localeCompare(b.date));
     if(row && !intraday && row.date>= (rows.at(-1)?.date||'') && row.low>0 && row.high>=Math.max(row.price,row.open) && row.low<=Math.min(row.price,row.open)){
