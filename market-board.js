@@ -46,7 +46,7 @@
     const marketRows = new Map(markets.map(([key, , test]) => [key, rows.filter(test)]));
     let latestDay = rows.reduce((d, r) => r.stamp.slice(0, 10) > d ? r.stamp.slice(0, 10) : d, '');
     let market = 'all', sector = '', scoped = [], groups = new Map();
-    let replayFrame=null, colorKey='pct', areaKey='cap', liveStatus='载入行情';
+    let replayArea='cap',availableAreas=new Set(),replayFrame=null, colorKey='pct', areaKey='cap', liveStatus='载入行情';
     const metrics=window.MarketMetrics;
     let active = null, pinned = false, inside = false, pointer = null;
     let closeTimer, listRows=[], shown=0, lastSelected=null, quoteRevision=0, listRevision=-1;
@@ -64,7 +64,7 @@
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const colorMetric=replayFrame?'pct':colorKey,areaMetric=replayFrame?'equal':areaKey;
+        const colorMetric=replayFrame?'pct':colorKey,areaMetric=replayFrame?replayArea:areaKey;
         if(layoutDirty){
           layoutDirty=false;
           for(const row of scoped)row.weight=metrics.areaValue(areaMetric,row);
@@ -82,7 +82,11 @@
         text('breadth', `涨 ${up} · 平 ${flat} · 跌 ${down} · ${replayFrame?'历史未收录':'缺报'} ${missing} · 共 ${scoped.length} 只`);
         text('asof', replayFrame ? '复盘 '+replayFrame.date+' '+replayFrame.time :
           asof ? `行情截至 ${asof}（北京时间）` : '暂无行情时间');
-        if(replayFrame)text('status','历史盘面 · '+(scoped.length-missing)+'/'+scoped.length+' 只');
+        if(replayFrame){
+          const painted=scoped.filter(r=>r.current && r.weight>0).length;
+          text('status','历史盘面 · 有报价 '+(scoped.length-missing)+'/'+scoped.length+' 只 · 入图 '+painted+' 只');
+          $('status').title='仅绘制所选时点该面积指标大于零的股票';
+        }
         if (active && !panel.hidden) renderTip(false);
       });
     }
@@ -381,9 +385,9 @@
       scoped = available.filter(r => !sector || r.sector === sector);
       if(replayFrame)scoped=scoped.map(r=>{
         const q=replayFrame.quotes.get(r.id),valid=q?.price>0&&Number.isFinite(q.pct);
-        return {...r,cap:null,totalCap:null,amount:null,turn:null,amp:null,moved:false,
+        return {...r,cap:q?.cap??null,totalCap:q?.totalCap??null,amount:q?.amount??null,turn:null,amp:null,moved:false,
           price:valid?q.price:null,pct:valid?q.pct:null,current:valid,
-          stamp:valid?replayFrame.date+' '+replayFrame.time+':00':''};
+          stamp:valid?replayFrame.date+' '+replayFrame.actual+':00':''};
       });
       groups = new Map();
       for (const r of scoped) {
@@ -471,7 +475,7 @@
     $('stock-go')?.addEventListener('click', findStock);
 
     function paintControls(){
-      const color=replayFrame?'pct':colorKey,area=replayFrame?'equal':areaKey;
+      const color=replayFrame?'pct':colorKey,area=replayFrame?replayArea:areaKey;
       for(const [id,list,key] of [['color-options',metrics.colors,color],['area-options',metrics.areas,area]]){
         const box=$(id);
         for(const m of list){
@@ -479,11 +483,11 @@
           if(!input){
             const label=document.createElement('label');
             input=document.createElement('input');input.type='radio';input.name=id;input.value=m.key;
-            input.onchange=()=>{if(id==='color-options')colorKey=m.key;else areaKey=m.key;paintControls();redraw();};
+            input.onchange=()=>{if(id==='color-options')colorKey=m.key;else if(replayFrame)replayArea=m.key;else areaKey=m.key;paintControls();redraw();};
             label.append(input,m.label);box.append(label);
           }
-          input.checked=m.key===key;input.disabled=!!replayFrame&&m.key!==key;
-          input.parentElement.title=input.disabled?'此历史快照仅提供价格与涨跌幅':'';
+          input.checked=m.key===key;input.disabled=!!replayFrame&&(id==='area-options'?!availableAreas.has(m.key):m.key!=='pct');
+          input.parentElement.title=input.disabled?'该时点未收录此指标':'';
         }
       }
       const name=(arr,k)=>arr.find(m=>m.key===k).label;
@@ -495,6 +499,15 @@
     startIndexStrip($('indices'));
     updateCurrent();
     const replay=createReplayControls(frame=>{
+      if(frame){
+        const preferred=replayFrame?replayArea:areaKey;
+        availableAreas=new Set(['equal']);
+        for(const q of frame.quotes.values()){
+          for(const key of ['cap','totalCap','amount'])if(Number.isFinite(q[key]) && q[key]>=0)availableAreas.add(key);
+          if(availableAreas.size===4)break;
+        }
+        replayArea=availableAreas.has(preferred)?preferred:availableAreas.has('cap')?'cap':'equal';
+      }
       replayFrame=frame;
       text('status',frame?'载入复盘':liveStatus);
       paintControls();applyScope();
