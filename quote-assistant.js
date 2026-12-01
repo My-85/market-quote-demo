@@ -181,7 +181,7 @@
   }
 
   function parse(input) {
-    const original = questionText(input).replace(/帮我计算一下|日线级别的|目前多少/g,"");
+    const original = questionText(input).replace(/(?:帮我)?计算(?:一下)?|目前多少/g,"").replace(/(日线|4小时)级别的/gi,"$1");
     let value = original.replace(/\s+/g, "");
     const pattern = /指数移动平均线|指数移动平均|指数均线|简单移动平均线|简单移动平均|移动平均线|相对强弱指标|买一(?:和|及|、|\/)?卖一|五档盘口|五档|买卖盘口|盘口|买一|卖一|最新价格|最新价|价格|股价|多少钱|什么价|涨跌幅|涨幅|跌幅|涨跌额|涨跌|成交量|持仓量|行情异常|异常|异动|行情摘要|摘要|概况|总结|行情概览|CCI|SMA|EMA|RSI|均线/gi;
     const matches = Array.from(value.matchAll(pattern));
@@ -568,7 +568,7 @@
 
       function stillCurrent() {
         return token === revision && !activeController.signal.aborted &&
-          quoteKey(getCurrent()) === selectionKey;
+          (!selectionKey || quoteKey(getCurrent()) === selectionKey);
       }
 
       try {
@@ -622,7 +622,7 @@
         if (stillCurrent()) display(result+(request.model?"\n意图识别：易方达 AI · "+request.model:""));
       } catch (error) {
         if (token === revision && !activeController.signal.aborted &&
-            (selectionKey === undefined || quoteKey(getCurrent()) === selectionKey)) {
+            (!selectionKey || quoteKey(getCurrent()) === selectionKey)) {
           display(error instanceof Error ? error.message : "查询失败，请重试。");
         }
       } finally {
@@ -638,7 +638,7 @@
     return {
       update(q, prev, bars) {
         const next = snapshotQuote(q);
-        if (quoteKey(next) !== quoteKey(current)) {
+        if (current && quoteKey(next) !== quoteKey(current)) {
           cancel();
           clearAnswer();
         }
