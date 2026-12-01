@@ -304,7 +304,8 @@ function chooseChart(on){
 }
 $('show-minute').onclick=()=>chooseChart(true);$('show-daily').onclick=()=>chooseChart(false);
 const chart={key:'',history:[],current:null,chosen:null,controller:null,retry:null,warning:'',loading:false};
-const chartView={frame:'daily',bars:[],key:'',request:null,note:'',count:60,scale:1,pane:null};
+const chartView={frame:'daily',bars:[],key:'',request:null,note:'',count:60,scale:1,pane:null,
+ endDate:null, priceRange:null, plot:null};
 async function fetchFrame(force=false){
  if(minuteMode || !selected || !currentQuote)return;
  const frame=chartView.frame, quote=currentQuote;
@@ -323,16 +324,31 @@ async function fetchFrame(force=false){
  }finally{if(chartView.request===controller)renderChart();}
 }
 function resetView(){
- chartView.request?.abort();Object.assign(chartView,{bars:[],key:'',note:'',count:60,scale:1});
+ chartView.request?.abort();Object.assign(chartView,{bars:[],key:'',note:'',count:60,scale:1,endDate:null,priceRange:null,plot:null});
  chart.chosen=null;
 }
 $('bar-frame').onchange=()=>{resetView();chartView.frame=$('bar-frame').value;renderChart();void fetchFrame(true)};
 $('bar-indicator').onchange=renderChart;
-$('reset-zoom').onclick=()=>{chartView.count=60;chartView.scale=1;renderChart()};
+$('reset-zoom').onclick=()=>{Object.assign(chartView,{count:60,scale:1,endDate:null,priceRange:null});chart.chosen=null;renderChart()};
 ChartAxes.mount($('chart-axis-wrap'),(axis,factor,reset)=>{
  if(axis==='time')chartView.count=reset?60:Math.max(5,Math.min(Math.max(6,chartView.bars.length||chart.history.length),chartView.count*factor));
  else chartView.scale=reset?1:Math.max(.2,Math.min(8,chartView.scale*factor));
+ if(reset && axis==='time')chartView.endDate=null;
+ if(reset && axis==='price')chartView.priceRange=null;
  renderChart();
+},()=>{
+ const plot=chartView.plot;
+ if(!plot)return null;
+ const {bars,end,count,step,pricePerPixel}=plot;
+ const initialRange=chartView.priceRange, symbol=selected, frame=chartView.frame;
+ return (dx,dy)=>{
+   if(minuteMode || symbol!==selected || frame!==chartView.frame)return;
+   const nextEnd=Math.max(count,Math.min(bars.length,end-Math.round(dx/step)));
+   const endDate=nextEnd===bars.length?null:bars[nextEnd-1].date;
+   const range=dy?{center:plot.center+dy*pricePerPixel,baseSpan:plot.baseSpan}:initialRange;
+   if(chartView.endDate===endDate && chartView.priceRange?.center===range?.center)return;
+   chartView.endDate=endDate;chartView.priceRange=range;chart.chosen=null;renderChart();
+ };
 });
 function renderChart(){
  if(minuteMode)return;
@@ -342,7 +358,12 @@ function renderChart(){
  if(chartView.bars.length || frame!=='daily')bars=chartView.bars;
  const title=currentQuote?.name||selected;
  text('chart-title',title+' · '+MarketFrames.names[frame]+' K线');
- const visible=bars.slice(-Math.round(chartView.count)), svg=$('daily-chart');
+ const count=Math.min(bars.length,Math.round(chartView.count));
+ // Anchor a historical window to its last timestamp across quote refreshes.
+ const after=chartView.endDate?bars.findIndex(b=>b.date>chartView.endDate):-1;
+ const end=after<0?bars.length:Math.max(count,after);
+ const start=end-count;
+ const visible=bars.slice(start,end), svg=$('daily-chart');
  let pane=null;
 
  const select=bar=>{
@@ -360,15 +381,16 @@ function renderChart(){
  chartView.pane?.destroy();chartView.pane=null;
  if(!host.hidden){
    const series=IndicatorSeries.compute(bars,kind);
-   const points=visible.map((b,i)=>({date:b.date,values:series[bars.length-visible.length+i]}));
+   const points=visible.map((b,i)=>({date:b.date,values:series[start+i]}));
    pane=IndicatorPane.draw(host,points,kind,date=>{const b=visible.find(b=>b.date===date);if(b)select(b)});
    chartView.pane=pane;
  }
- window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit,chartView.scale);
+ const geometry=window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit,chartView.scale,chartView.priceRange);
+ chartView.plot=geometry?{bars,end,count,...geometry}:null;
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
  else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待行情');
  const insufficient=kind!=='none' && bars.length && !IndicatorSeries.compute(bars,kind).at(-1);
- text('chart-note',[insufficient?'历史样本不足或无波动，暂无该指标值':'',chartView.note,visible.length?'显示 '+visible.length+' 根'+MarketFrames.names[frame]+' K线':'',visible.length?'最后一根随行情源更新':''].filter(Boolean).join('　'));
+ text('chart-note',[insufficient?'历史样本不足或无波动，暂无该指标值':'',chartView.note,visible.length?'显示 '+visible.length+' 根'+MarketFrames.names[frame]+' K线':'',visible.length?'拖动图内平移，拖动坐标轴缩放':''].filter(Boolean).join('　'));
 }
 function resetChart(code){
  resetView();

@@ -1,7 +1,7 @@
 window.ChartAxes = (() => {
   const mounts = new WeakMap();
 
-  function mount(wrapper, onChange) {
+  function mount(wrapper, onChange, beginPan) {
     const svg = wrapper.querySelector("svg#daily-chart") || wrapper.querySelector("svg");
     if (!svg || typeof onChange !== "function") throw new TypeError("需要包含 SVG 的 wrapper 和 onChange");
     mounts.get(wrapper)?.();
@@ -58,9 +58,41 @@ window.ChartAxes = (() => {
       });
     }
 
-    // 手柄位于 SVG 外，svg.replaceChildren() 不会破坏 pointer capture。
+    let suppressClick = false;
+    listen(svg, "pointerdown", e => {
+      if (!e.isPrimary || e.button !== 0 || drag) return;
+      suppressClick = false;
+      const rect = svg.querySelector("clipPath rect");
+      const matrix = svg.getScreenCTM();
+      if (!rect || !matrix) return;
+      const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+      const bounds = rect.getBBox();
+      if (point.x < bounds.x || point.y < bounds.y || point.x > bounds.x + bounds.width || point.y > bounds.y + bounds.height) return;
+      const pan = beginPan?.();
+      if (!pan) return;
+      drag = { id: e.pointerId, h: wrapper, axis: "plot", x: e.clientX, y: e.clientY, pan, moved: false };
+    }, { capture: true });
+    listen(wrapper, "click", e => {
+      if (suppressClick && e.detail) {
+        e.stopPropagation();
+        suppressClick = false;
+      }
+    }, { capture: true });
     listen(document, "pointermove", e => {
       if (!drag || e.pointerId !== drag.id) return;
+      if (drag.axis === "plot") {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved) {
+          if (Math.hypot(dx, dy) < 4) return;
+          drag.moved = true;
+          wrapper.classList.add("panning");
+          try { wrapper.setPointerCapture(e.pointerId); } catch {}
+        }
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        drag.pan(dx, dy);
+        return;
+      }
       const pos = drag.axis === "price" ? e.clientY : e.clientX;
       const delta = pos - drag.pos;
       drag.pos = pos;
@@ -72,10 +104,15 @@ window.ChartAxes = (() => {
       if (!drag || (e?.pointerId != null && e.pointerId !== drag.id)) return;
       const d = drag;
       drag = null;
+      if (d.axis === "plot") {
+        suppressClick = d.moved;
+        wrapper.classList.remove("panning");
+      }
       try { if (d.h.hasPointerCapture(d.id)) d.h.releasePointerCapture(d.id); } catch {}
     }
     listen(document, "pointerup", finish, { capture: true });
     listen(document, "pointercancel", finish, { capture: true });
+    listen(wrapper, "lostpointercapture", e => { if (e.target === wrapper) finish(e); });
     listen(window, "blur", () => finish());
 
     function layout() {

@@ -1,4 +1,4 @@
-window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUnit = "", priceScale = 1) {
+window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUnit = "", priceScale = 1, priceRange = null) {
   const NS = "http://www.w3.org/2000/svg";
   svg.quoteCursorCleanup?.();
   svg.replaceChildren();
@@ -35,7 +35,11 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
   min -= padding;
   max += padding;
 
-  const center=(min+max)/2,span=(max-min)*priceScale; min=center-span/2;max=center+span/2;
+  const center = priceRange?.center ?? (min + max) / 2;
+  const baseSpan = priceRange?.baseSpan ?? (max - min);
+  const span = baseSpan * priceScale;
+  min = center - span / 2;
+  max = center + span / 2;
   const y = price => top + (max - price) / (max - min) * plotHeight;
   const step = plotWidth / data.length;
   const x = index => left + step * (index + 0.5);
@@ -86,7 +90,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
       "data-date": d.bar.date,
       tabindex: 0,
       "aria-label": `${d.bar.date}，开盘${d.open}${unit}，最高${d.high}${unit}，最低${d.low}${unit}，收盘${d.close}${unit}`,
-      style: "cursor:pointer"
+      style: "cursor:inherit"
     },layer);
 
     add("line", {
@@ -158,4 +162,5 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
       return {x:x(index),time:d.bar.date,fields};
     }
   });
+  return { step, center, baseSpan, pricePerPixel: span / plotHeight };
 };
