@@ -512,6 +512,21 @@
       text('status',frame?'载入复盘':liveStatus);
       paintControls();applyScope();
     });
+    window.summarizeHeatmap = (question, target, hasStockSelection) => {
+      const aliases = {'A股':'all','A股全市场':'all','沪市':'sh','深市':'sz','北交所':'bj'};
+      const label = target.trim().replace(/板块$|市场$/, '');
+      let entry = markets.find(([id,name]) => name === target || name === label || id === aliases[target]);
+      if (!entry && (!target || /^(当前|本页|当前市场|这个市场|当前板块)$/.test(target))
+          && (!hasStockSelection || /市场|板块|全景|盘面/.test(question))) {
+        entry = markets.find(([id]) => id === market);
+      }
+      if (!entry) return null;
+      const [id, name] = entry;
+      const contextual = !target || /^(当前|本页|当前市场|这个市场|当前板块)$/.test(target);
+      const members = marketRows.get(id).filter(r => !contextual || !sector || r.sector === sector);
+      return summarizeMarketSession(question, contextual && sector ? name+' / '+sector : name,
+        members, replayFrame, replay.readSlot);
+    };
     try {
       connectHeatmapFeed(rows, batch => {
         quoteRevision++;

@@ -618,6 +618,14 @@
         form.setAttribute("aria-busy", "true");
         const request = await resolveIntent(question, selected?.symbol || options.getSelection?.(), activeController.signal);
         if (!stillCurrent()) return;
+        if (request.intent === "summary" && global.summarizeHeatmap) {
+          const summary = global.summarizeHeatmap(question, request.target, Boolean(options.getSelection?.()));
+          if (summary) {
+            const result = await summary;
+            if (stillCurrent()) display(result);
+            return;
+          }
+        }
 
         const useCurrent = refersToCurrent(request.target, selected);
         let q = selected;

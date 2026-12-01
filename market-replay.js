@@ -308,6 +308,19 @@ function mergeReplayFrame(symbols, columns, localQuotes) {
     window.addEventListener('pageshow',e=>{if(e.persisted)refreshDays();});
 
     return {
+      async readSlot(day, slot) {
+        // Read a snapshot for a query without switching the user's replay date.
+        const stored = await load(day).catch(() => null);
+        const saved = stored?.get(slot);
+        if (saved?.quotes.size && (!saved.actual || saved.actual === slot)) return saved.quotes;
+        try {
+          const data = await cloud(day + '/' + slot.replace(':', ''));
+          if (data.actual === slot && data.quotes) {
+            return new Map(Object.entries(data.quotes).map(([id, [price, pct]]) => [id, {price, pct}]));
+          }
+        } catch (_) { /* The relay may not have this slot yet. */ }
+        return new Map();
+      },
       record(rows, latest) {
         // latest 为真实报价源时间字符串，亦接受 {stamp}；绝不以页面时钟代替源时间。
         const s = typeof latest === 'string' ? latest : latest && latest.stamp;

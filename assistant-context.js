@@ -16,6 +16,7 @@ window.QuoteLookup = (() => {
   }
   async function identify(target) {
     const name=target.trim();
+    if (name === '创业板指' || name === '创业板指数') return 'sz399006';
     const known=QuoteHub.names.get(name);
     if(known)return known;
     const digits=/^(?:(SH|SZ|BJ)\.?)?(\d{6})(?:\.?(SH|SZ|BJ))?$/i.exec(name);
