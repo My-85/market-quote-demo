@@ -260,6 +260,31 @@
     return { items: items.slice(0, 10), warning: Array.from(new Set(warnings)).join(" ") };
   }
 
+  let archivedCompanies;
+  async function archivedNews(symbol) {
+    const code = String(symbol).toLowerCase();
+    if (!/^(sh|sz|bj)\d{6}$/.test(code) || typeof DecompressionStream === "undefined") return null;
+    if (!archivedCompanies) {
+      archivedCompanies = (async () => {
+        const response = await fetch("https://raw.githubusercontent.com/My-85/market-quote-demo/heatmap-archive/news/latest.json.gz",
+          {signal: AbortSignal.timeout(18000)});
+        if (!response.ok || !response.body) throw Error("资讯归档暂不可用");
+        const packet = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
+        const index = new Map();
+        for (const article of packet.articles) {
+          for (const id of article.symbols) {
+            if (!index.has(id)) index.set(id, []);
+            index.get(id).push(article);
+          }
+        }
+        return index;
+      })().catch(error => { archivedCompanies = null; throw error; });
+    }
+    const rows = (await archivedCompanies).get(code);
+    return rows?.length ? {items: rows.sort((a,b) => b.sort_time-a.sort_time).slice(0,10),
+      warning:"实时资讯服务暂不可用，以下为已归档的最近公告。发布时间见各条记录。"} : null;
+  }
+
   function render(host, state, result, message) {
     host.replaceChildren();
     var section = element("section");
@@ -399,7 +424,8 @@
       } catch (error) {
         if (controller.signal.aborted || error.name === "AbortError") return null;
         ttl = ERROR_TTL;
-        result = {
+        const saved = await archivedNews(selected).catch(() => null);
+        result = saved ? normalizeNews(saved) : {
           items: [],
           warning: error.status || /格式异常/.test(error.message || "")
             ? error.message

@@ -107,7 +107,8 @@ window.DomesticFutures = (() => {
     }
     return {symbol:r.symbol,name:r.name+' '+r.contract,instrument:{id:r.symbol,code:r.contract,exchange:r.exchange,asset_type:'future',unit,quantity_unit:'手',currency:'CNY'},
       source:'eastmoney-futures',schema_version:1,source_time:r.sourceTime,received_ms:Date.now(),event_id:r.secid+'/'+r.sourceTime,last_price:r.price,qty_unit:'手',bids:levels([5,6,7,8,9]),asks:levels([4,3,2,1,0]),
-      stats:{change,change_pct:r.pct,open:r.open,high:r.high,low:r.low,prev:r.prev,amount_yuan:r.amount,volume_lots:r.volume},
+      stats:{change,change_pct:r.pct,change_basis:'prev_settlement',prev_close:r.prev,prev_settlement:r.prevSettlement,
+        open:r.open,high:r.high,low:r.low,prev:r.prev,amount_yuan:r.amount,volume_lots:r.volume},
       extensions:{open_interest:r.interest,prev_settlement:r.prevSettlement},daily:null};
   }
   return {load,resolve,snapshot,history};
