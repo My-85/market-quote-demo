@@ -104,6 +104,7 @@ def _parse_quotes(body: bytes, requested: set[str]) -> dict[str, Quote]:
             "name": name,
             "stamp": stamp,
             "price": price,
+            "prev_close": _number(fields[4]),
             "pct": pct,
             "open": _number(fields[5]), "high": _number(fields[33]), "low": _number(fields[34]),
             "cap": _number(fields[44]),

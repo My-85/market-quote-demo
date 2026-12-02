@@ -12,6 +12,9 @@ from .stream import HeatmapHub, market_ids
 from .assistant import router as assistant_router
 from .world import WorldHub, router as world_router
 from .chart_data import router as chart_router
+from .company_data import router as company_router, start_company_data, stop_company_data
+from .market_screen import router as screen_router
+from .research_assistant import router as research_router
 
 
 @asynccontextmanager
@@ -21,8 +24,10 @@ async def lifespan(app):
         app.state.replay = ReplayArchive(http)
         app.state.hub = HeatmapHub(market_ids(), http)
         try:
+            await start_company_data(app)
             yield
         finally:
+            await stop_company_data(app)
             await app.state.hub.aclose()
             if hasattr(app.state, "_chart_data"):
                 await app.state._chart_data.client.aclose()
@@ -34,6 +39,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["https://my-85.github.io"], al
 app.include_router(assistant_router)
 app.include_router(world_router)
 app.include_router(chart_router)
+app.include_router(company_router)
+app.include_router(screen_router)
+app.include_router(research_router)
 
 
 @app.get("/healthz")

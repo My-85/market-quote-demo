@@ -571,6 +571,7 @@ async function poll(gen) {
     if(q.source_time>=lastStamp && fingerprint!==lastContent){
       lastStamp=q.source_time;lastContent=fingerprint;
       previousQuote=currentQuote;currentQuote=q;
+      if (!futuresPage && q.isIndex) window.MarketResearch?.showNews($('company-news'), '', '');
       draw(q,futuresPage?'分钟报价':q.isIndex?'指数行情':'最新报价');updateQuoteOverview(q,firstVisit);firstVisit=false;
       updateChart(q);updateMinutes(q);tools.update(q,previousQuote,chart.history);
       counters.accepted++;
@@ -596,6 +597,10 @@ async function poll(gen) {
   }
 }
 function subscribe(code) {
+  if (!futuresPage) {
+    const company = /^(?:sh6|sz[03]|bj[489])/i.test(code);
+    window.MarketResearch?.showNews($('company-news'), company ? code : '', '');
+  }
   if(futuresPage) window.dispatchEvent(new CustomEvent('detail-contract',{detail:code}));
   cancelPoll();generation++;selected=code;currentQuote=null;previousQuote=null;tools.reset();firstVisit=true;lastStamp='';lastContent='';
   $('symbol').value=code.toUpperCase();

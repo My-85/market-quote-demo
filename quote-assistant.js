@@ -616,6 +616,20 @@
 
         display("正在查询…");
         form.setAttribute("aria-busy", "true");
+        if (global.MarketResearch) {
+          const url = new URL(global.location.href);
+          const market = url.searchParams.get("market") ||
+            (url.pathname.includes("futures") ? "futures" : "cn");
+          const replay = !!(global.worldReplay?.isReplay() || document.body.dataset.replay === "true" || url.searchParams.has("at"));
+          const response = await global.MarketResearch.ask(question, selected?.symbol || options.getSelection?.() || "",
+            market, selected?.name || "", activeController.signal, replay);
+          if (!stillCurrent()) return;
+          if (response?.handled) {
+            display(response.answer);
+            global.MarketResearch.details(answer, response);
+            return;
+          }
+        }
         const request = await resolveIntent(question, selected?.symbol || options.getSelection?.(), activeController.signal);
         if (!stillCurrent()) return;
         if (request.intent === "summary" && global.summarizeHeatmap) {

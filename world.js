@@ -375,6 +375,9 @@
   function openInspector(raw) {
     if (!raw) return;
     selectedRow = raw;
+    if (detailSymbol && market === "us") {
+      window.MarketResearch?.showNews($("#company-news"), "US." + raw.symbol, raw.name, replayActive);
+    }
     if (additionalMarket) priceUnit = raw.unit;
     if (map) map.highlight(String(raw.symbol));
     refreshHeader();

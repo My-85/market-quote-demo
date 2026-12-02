@@ -139,3 +139,7 @@ body:has(#asset-markets:not([hidden])){grid-template-rows:auto auto minmax(0,1fr
   main,aside{min-height:0}
   .plot{height:auto;min-height:0}
 }
+
+#company-news { margin: 12px; }
+#company-news li { margin-block: .5em; }
+#company-news a { color: inherit; }

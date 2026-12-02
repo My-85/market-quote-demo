@@ -28,3 +28,10 @@ body.futures-map{background:#10141a;color:#e6ebf3;color-scheme:dark}.futures-map
 .futures-map .fu-universe .fu-button[aria-pressed=true],.futures-map .fu-universe .fu-button:hover{background:#354a64;border-color:#728ca9;color:white}
 .futures-map .fu-universe th,.futures-map .fu-universe tbody tr:hover,.futures-map .fu-universe tbody tr:focus-visible{background:#283444}.futures-map .fu-heatmap{background:#11161b}.futures-map .fu-universe .fu-up{color:#ff9c99}.futures-map .fu-universe .fu-down{color:#77d19c}
 .futures-map [data-quote-dock]{color-scheme:light}
+
+.market-research-news h3 { margin: 0 0 .6rem; font-size: 1rem; }
+.market-research-news ol, .quote-assistant-answer ol { margin: .5rem 0; padding-inline-start: 1.6rem; }
+.market-research-news li, .quote-assistant-answer li { margin-block: .5rem; overflow-wrap: anywhere; }
+.market-research-news a, .quote-assistant-answer a { color: inherit; text-underline-offset: 2px; }
+.market-research-news time, .market-research-news li div, .quote-assistant-answer small { font-size: .82em; opacity: .8; }
+#company-news { grid-column: 1 / -1; }

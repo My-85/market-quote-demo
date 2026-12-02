@@ -507,6 +507,7 @@
         replayArea=availableAreas.has(preferred)?preferred:availableAreas.has('cap')?'cap':'equal';
       }
       replayFrame=frame;
+      document.body.dataset.replay = String(Boolean(frame));
       text('status',frame?'载入复盘':liveStatus);
       paintControls();applyScope();
     });

@@ -523,6 +523,7 @@ class MarketAdapter:
                 self._mark_up(name)
                 now = monotonic()
                 for sym, q in rows.items():
+                    q.setdefault("source", name)
                     q["_updated"] = now
                     self._quotes[sym] = q
                 self._quote_source = name
