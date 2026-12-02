@@ -190,6 +190,11 @@ def _residue(text):
 
 def _screen_plan(text, market):
     markets, rest = _scope(text, market)
+    if re.search(r"股票|个股", text):
+        equities = [m for m in markets if m in ("cn", "us")]
+        if not equities and any(re.search(p, text, re.I) for _, p in MARKET_PATTERNS):
+            raise Refusal("股票筛选仅适用于 A 股和美股，请确认指定的市场。")
+        markets = equities or (["cn", "us"] if market else ["cn"])
     basis = None
     for key, tokens in (("prev_settlement", r"昨结算价?|昨结|前结算价"), ("prev_close", r"昨收盘价?|昨收|前收盘价"),
                         ("reference", r"参考价")):
@@ -817,7 +822,9 @@ async def ask(request: Request, body: ResearchQuestion):
     question = body.question.strip()
     if not question:
         return _reject("请输入问题。")
-    if NEWS.search(question):
+    if CONDITION.search(question):
+        kind = "screen"
+    elif NEWS.search(question):
         kind = "news"
     elif FUNDAMENTALS.search(question):
         kind = "fundamentals"

@@ -364,11 +364,13 @@ def test_catalogue_js_is_parsed_as_data_and_us_chinese_labels(
     (relay / "us-screener.json").write_text(
         '{"rows":[{"symbol":"AAPL","name":"Apple"}]}', encoding="utf-8",
     )
-    (relay / "us-labels.json").write_text(
-        '{"AAPL":"苹果"}', encoding="utf-8",
+    (tmp_path / "us-labels.json").write_text(
+        '{"AAPL":["苹果","NASDAQ","","普通股",""]}', encoding="utf-8",
     )
     monkeypatch.setattr(ra, "__file__", str(module_file))
+    ra._local_catalogue.cache_clear()
     records = ra._local_catalogue()
+    ra._local_catalogue.cache_clear()
     apple = next(row for row in records if row["symbol"] == "AAPL")
     assert "苹果" in apple["aliases"]
     assert any("600519" in row["aliases"] for row in records)

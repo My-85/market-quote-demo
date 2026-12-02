@@ -317,11 +317,12 @@ class _Service:
                     continue
         return self.names.get(symbol, "")
 
-    async def _announcements(self, symbol="", page=1, end=""):
+    async def _announcements(self, symbol="", page=1, end="", *, batch=()):
+        requested = set(batch or ([symbol] if symbol else []))
         payload = await self._json(_ANN, {
             "ann_type": "A", "client_source": "web", "f_node": "0",
             "page_index": page, "page_size": 100 if not symbol else 20,
-            "stock_list": symbol[2:] if symbol else "",
+            "stock_list": ",".join(sorted(s[2:] for s in requested)),
             "begin_time": "", "end_time": end,
         })
         data = payload.get("data")
@@ -342,7 +343,7 @@ class _Service:
                         symbols.append(ticker)
                 except (ValueError, AttributeError):
                     continue
-            if symbol and symbol not in symbols:
+            if requested and requested.isdisjoint(symbols):
                 continue
             if not title or not symbols or not re.fullmatch(r"[\w-]{1,100}", code_id):
                 continue
@@ -558,15 +559,17 @@ class _Service:
                 pending.append(symbol)
             if len(pending) == limit:
                 break
-        async def fetch(symbol):
+        async def fetch(group):
             try:
-                rows, _ = await self._announcements(symbol)
+                rows, _ = await self._announcements(batch=group)
                 return rows
             except _UpstreamError:
                 return []
-        for i in range(0, len(pending), 4):
-            batch = await asyncio.gather(*(fetch(symbol) for symbol in pending[i:i + 4]))
-            await asyncio.to_thread(self._ingest, [row for rows in batch for row in rows])
+        # Four issuers share one 100-article page. Later sweeps revisit thin histories.
+        groups = [pending[i:i + 4] for i in range(0, len(pending), 4)]
+        for i in range(0, len(groups), 4):
+            pages = await asyncio.gather(*(fetch(group) for group in groups[i:i + 4]))
+            await asyncio.to_thread(self._ingest, [row for rows in pages for row in rows])
         self._put("ann_backfill", (start + offset + 1) % len(symbols))
 
     async def _run(self):
