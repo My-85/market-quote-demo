@@ -30,7 +30,7 @@ LABELS = {
 MARKET_PATTERNS = (
     ("globalfutures", r"国际期货|全球期货|海外期货"),
     ("futures", r"国内期货|中国期货|商品期货|期货"),
-    ("cn", r"A股|沪深(?:股票)?|中国股票|国内股票"),
+    ("cn", r"[AＡ]\s*股|沪深(?:股票)?|中国股票|国内股票"),
     ("us", r"美股|美国股票|\bUS\b"),
     ("fx", r"外汇|汇率"),
     ("crypto", r"加密货币|数字货币|虚拟货币|加密币|币圈"),
@@ -48,7 +48,7 @@ HISTORICAL = re.compile(
     r"\b(?:19|20)\d{2}(?:[-/年]\d{1,2})?"
 )
 NEWS = re.compile(r"新闻|资讯|消息|公告|市场事件|快讯")
-FUNDAMENTALS = re.compile(r"基本面|财务|财报|公司资料|公司概况|营业收入|营收|归母净利润|净利润|每股收益|市盈率|市净率|总市值|资产负债率")
+FUNDAMENTALS = re.compile(r"基本面|财务|财报|公司资料|公司概况|营业总?收入|营收|归母净利润|净利润|每股收益|市盈率|市净率|总市值|资产负债率")
 QUOTE = re.compile(r"报价|股价|价格|行情|多少钱")
 CURRENT = re.compile(r"当前(?:公司|标的|股票)?|这家(?:公司)?|这只(?:股票)?|本公司|该公司")
 FILLER = re.compile(
@@ -805,15 +805,23 @@ async def _research(request, body, kind):
         for key in ("markets", "field", "op", "value", "unit", "basis", "limit", "offset")
     }
     if plan.kind == "fundamentals":
-        metrics = {"营收":"营业收入", "营业收入":"营业收入", "净利润":"净利润", "每股收益":"每股收益", "市盈率":"市盈率", "市净率":"市净率", "总市值":"总市值"}
+        metrics = {"营收":"营业收入", "营业收入":"营业收入", "营业总收入":"营业总收入", "净利润":"净利润", "每股收益":"每股收益", "市盈率":"市盈率", "市净率":"市净率", "总市值":"总市值"}
         wanted = {label for token,label in metrics.items() if token in body.question}
         if wanted:
-            subset = [item for item in result.get("items", []) if any(label in item["label"] for label in wanted)]
+            subset = [dict(item) for item in result.get("items", []) if
+                      any(label in item["label"] for label in wanted)
+                      or ("营业收入" in wanted and item["label"] == "营业总收入")]
+            for item in subset:
+                if item.get("unit") == "元" and isinstance(item.get("value"), (float, int)) and abs(item["value"]) >= 1e8:
+                    item["display_value"] = f'{item["value"]/1e8:,.2f} 亿元'
             result.update(items=subset, returned=len(subset), total=len(subset))
             result["answer"] = f"{plan.name} · " + ("、".join(item["label"] for item in subset) if subset else "当前财务数据源未提供所问指标。")
-    if model_warning:
-        existing = result.get("warning")
-        result["warning"] = [existing, model_warning] if existing else model_warning
+            if len(subset) == 1:
+                item = subset[0]
+                when = item.get("period_label") or item.get("period") or ""
+                amount = item.get("display_value") or f'{item["value"]} {item.get("unit", "")}'.strip()
+                result["answer"] = f'{plan.name} {when}的{item["label"]}为 {amount}。'
+                result["metric_detail"] = True
     return result
 
 

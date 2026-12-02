@@ -635,14 +635,21 @@ class _Service:
             row = rows[0]
             period, _ = _date(row.get("REPORT_DATE"))
             period = period[:10]
+            report_url = f"https://data.eastmoney.com/stockdata/{code}.html"
+            period_name = {"03-31": "第一季度", "06-30": "上半年", "09-30": "前三季度",
+                           "12-31": "全年"}.get(period[5:])
+            period_label = f"{period[:4]}年{period_name}" if period_name else period
+            revenue = (("营业收入", "OPERATE_INCOME", "元") if _number(row.get("OPERATE_INCOME")) is not None
+                       else ("营业总收入", "TOTAL_OPERATE_INCOME", "元"))
             for label, field, unit in (
-                ("营业收入", "TOTAL_OPERATE_INCOME", "元"),
+                revenue,
                 ("归母净利润", "PARENT_NETPROFIT", "元"),
                 ("基本每股收益", "BASIC_EPS", "元/股"),
             ):
                 value = _number(row.get(field))
                 if value is not None:
-                    items.append(dict(label=label, value=value, unit=unit, period=period))
+                    items.append(dict(label=label, value=value, unit=unit, period=period,
+                                      period_label=period_label, source="东方财富·财务报表", url=report_url))
             if not items:
                 raise _UpstreamError("东方财富财报无可用数值")
             sources.append("东方财富")
@@ -667,7 +674,7 @@ class _Service:
                 value = _number(fields[index])
                 if value is not None:
                     quote_items.append(dict(
-                        label=label, value=value, unit=unit, period=stamp
+                        label=label, value=value, unit=unit, period=stamp, source="腾讯证券"
                     ))
             if not quote_items:
                 raise _UpstreamError("腾讯证券无可用指标")

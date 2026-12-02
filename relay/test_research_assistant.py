@@ -112,6 +112,29 @@ def test_paging_and_market_array():
     assert (plan.limit, plan.offset) == (5, 10)
 
 
+@pytest.mark.parametrize("market_label", ["A股", "A 股", "Ａ　股"])
+def test_heatmap_screen_with_pasted_spacing(market_label):
+    plan = ra._screen_plan(f"当前 {market_label}涨幅超过 3% 或跌幅超过 3% 的股票有哪些？", "us")
+    assert (plan.markets, plan.field, plan.op, plan.value) == (["cn"], "abs_change_pct", "gt", 3)
+
+
+def test_revenue_on_rule_fallback(monkeypatch, api_request):
+    async def plan(*args):
+        return ra.Plan(kind="fundamentals", markets=["cn"], symbol="sh688256", name="寒武纪")
+    async def fallback(question, candidate):
+        return candidate, "模型暂不可用，使用完整的确定性规则计划。"
+    async def data(*args):
+        return {"items": [{"label":"营业总收入", "unit":"元", "value":9526401914.25,
+                           "period":"2026-09-30", "period_label":"2026年前三季度", "source":"东方财富·财务报表"}],
+                "warning":"", "source":"东方财富", "url":"https://data.eastmoney.com/"}
+    monkeypatch.setattr(ra, "_company_plan", plan)
+    monkeypatch.setattr(ra, "_model_plan", fallback)
+    monkeypatch.setattr(ra, "get_fundamentals", data)
+    result = run(ra.ask(api_request, ra.ResearchQuestion(question="查一下寒武纪最新营收", market="cn")))
+    assert "2026年前三季度" in result["answer"] and "95.26 亿元" in result["answer"]
+    assert not result["warning"] and result["parser"] == "rules"
+
+
 @pytest.mark.parametrize(
     "question",
     ["现在价格多少", "当前涨幅", "MACD怎么样", "帮我看均线", "当前报价"],

@@ -290,7 +290,7 @@
     var section = element("section");
     section.className = "market-research-news";
     section.setAttribute("aria-label", "公司新闻");
-    section.appendChild(element("h3", (state.name || state.symbol) + " · 新闻"));
+    section.appendChild(element("h3", "公司资讯"));
 
     if (message) {
       var status = element("p", message);
@@ -482,17 +482,22 @@
       list.append(line);
     }
     for (const item of result.items || []) {
-      const line = element("li"), url = safeURL(item.url || result.url);
-      const title = item.title || (item.label + " " + (item.value ?? "—") + " " + (item.unit || ""));
+      const line = element(result.metric_detail ? "p" : "li"), url = safeURL(item.url || result.url);
+      const title = item.title || (item.label + " " + (item.display_value || ((item.value ?? "—") + " " + (item.unit || ""))));
       if (url) {
-        const link = element("a", title);
+        const link = element("a", result.metric_detail ? (item.source || result.source || "查看来源") : title);
         link.href = url.href;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         line.append(link);
       } else line.append(document.createTextNode(title));
-      line.append(element("small", " " + [item.source || result.source, item.published_at || item.period || result.as_of].filter(Boolean).join(" · ")));
-      list.append(line);
+      if (result.metric_detail) {
+        if (item.period) line.append(element("small", (item.period_label ? " · 报告期截至 " : " · ") + item.period));
+        host.append(line);
+      } else {
+        line.append(element("small", " " + [item.source || result.source, item.published_at || item.period_label || item.period || result.as_of].filter(Boolean).join(" · ")));
+        list.append(line);
+      }
     }
     if (list.children.length) host.append(list);
     const warnings = [result.warning].flat(Infinity).filter(Boolean);
