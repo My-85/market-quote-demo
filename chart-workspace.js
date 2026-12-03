@@ -31,6 +31,21 @@ window.CandleWorkspace = (() => {
       glyph.textContent = icon;
       el.append(glyph, document.createTextNode(label));
       el.addEventListener("click", action);
+      // Browsers can suppress the compatibility click immediately after dragging the chart.
+      let touchStart;
+      el.addEventListener("touchstart", e => {
+        touchStart=e.touches.length===1?e.touches[0]:null;
+      },{passive:true});
+      el.addEventListener("touchcancel",()=>{touchStart=null;});
+      el.addEventListener("touchend", e => {
+        const end=e.changedTouches[0], from=touchStart;
+        touchStart=null;
+        if (!from || !end || from.identifier!==end.identifier || e.touches.length ||
+            Math.hypot(end.clientX-from.clientX,end.clientY-from.clientY)>8 ||
+            !el.contains(document.elementFromPoint(end.clientX,end.clientY))) return;
+        e.preventDefault();
+        el.click();
+      },{passive:false});
       parent.append(el);
       return el;
     }
