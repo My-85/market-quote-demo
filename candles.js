@@ -18,13 +18,13 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
   svg.style.width = "100%";
   const width = svg.getBoundingClientRect().width ||
     (svg.parentElement && svg.parentElement.clientWidth) || 320;
-  const height = width < 480 ? 240 : 300;
+  const height = svg.closest(".candle-workspace") ? (svg.clientHeight || 260) : (width < 480 ? 240 : 300);
   svg.setAttribute("height", height);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "日K线图，单位"+unit);
+  svg.setAttribute("aria-label", "K线图，单位"+unit);
 
-  const left = 72, right = 12, top = 18, bottom = 38;
+  const left = 72, right = 12, top = 24, bottom = 38;
   const plotWidth = Math.max(1, width - left - right);
   const plotHeight = height - top - bottom;
   const floorY = top + plotHeight;
@@ -162,5 +162,7 @@ window.drawDailyCandles = function (svg, bars, selectDay, unit = "元", volumeUn
       return {x:x(index),time:d.bar.date,fields};
     }
   });
-  return { step, center, baseSpan, pricePerPixel: span / plotHeight };
+  return { step, center, baseSpan, pricePerPixel: span / plotHeight,
+    left, right: left + plotWidth, top, bottom: floorY, y, x,
+    priceAt: py => max - (py - top) * span / plotHeight, clipId };
 };

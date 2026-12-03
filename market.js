@@ -329,9 +329,19 @@ function resetView(){
 }
 $('bar-frame').onchange=()=>{resetView();chartView.frame=$('bar-frame').value;renderChart();void fetchFrame(true)};
 $('bar-indicator').onchange=renderChart;
-$('reset-zoom').onclick=()=>{Object.assign(chartView,{count:60,scale:1,endDate:null,priceRange:null});chart.chosen=null;renderChart()};
+function resetZoom(){Object.assign(chartView,{count:60,scale:1,endDate:null,priceRange:null});chart.chosen=null;renderChart()}
+function zoomTime(factor,anchor){
+ const plot=chartView.plot;
+ if(!plot)return;
+ const next=CandleWorkspace.zoomWindow(plot.bars.length,plot.count,plot.end,factor,anchor);
+ chartView.count=next.count;
+ chartView.endDate=next.end===plot.bars.length?null:plot.bars[next.end-1].date;
+ renderChart();
+}
+const workspace=CandleWorkspace.mount($('daily-view'),zoomTime,resetZoom,renderChart);
 ChartAxes.mount($('chart-axis-wrap'),(axis,factor,reset)=>{
- if(axis==='time')chartView.count=reset?60:Math.max(5,Math.min(Math.max(6,chartView.bars.length||chart.history.length),chartView.count*factor));
+ if(axis==='time' && !reset){zoomTime(factor,1);return}
+ if(axis==='time')chartView.count=60;
  else chartView.scale=reset?1:Math.max(.2,Math.min(8,chartView.scale*factor));
  if(reset && axis==='time')chartView.endDate=null;
  if(reset && axis==='price')chartView.priceRange=null;
@@ -387,10 +397,11 @@ function renderChart(){
  }
  const geometry=window.drawDailyCandles(svg,visible,select,chart.unit||'元',volumeUnit,chartView.scale,chartView.priceRange);
  chartView.plot=geometry?{bars,end,count,...geometry}:null;
+ workspace.setPlot([futuresPage?'futures':'cn',selected,frame].join('/'),geometry,bars,start);
  if(visible.length)select(visible.find(b=>b.date===chart.chosen)||visible.at(-1));
  else text('chart-values',chart.loading?'正在读取历史日线…':chart.key?'暂无可用日线':'等待行情');
  const insufficient=kind!=='none' && bars.length && !IndicatorSeries.compute(bars,kind).at(-1);
- text('chart-note',[insufficient?'历史样本不足或无波动，暂无该指标值':'',chartView.note,visible.length?'显示 '+visible.length+' 根'+MarketFrames.names[frame]+' K线':'',visible.length?'拖动图内平移，拖动坐标轴缩放':''].filter(Boolean).join('　'));
+ text('chart-note',[insufficient?'历史样本不足或无波动，暂无该指标值':'',chartView.note,visible.length?'显示 '+visible.length+' 根'+MarketFrames.names[frame]+' K线':''].filter(Boolean).join('　'));
 }
 function resetChart(code){
  resetView();
@@ -424,8 +435,6 @@ function updateChart(q){
  }
  load();
 }
-let chartWidth=0;
-new ResizeObserver(entries=>{const w=entries[0].contentRect.width;if(w!==chartWidth){chartWidth=w;renderChart()}}).observe($('daily-chart'));
 function notice(message,error=false){text('notice',message);$('notice').className='notice'+(error?' error':'')}
 function marketSymbol(code) {
   if (/^6/.test(code)) return 'sh'+code;

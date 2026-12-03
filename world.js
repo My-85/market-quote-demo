@@ -150,6 +150,7 @@
   let groupFilter = "all";
   let groupDim = "group";
   let colorKey = "pct", chartCount = 90, priceScale = 1;
+  let workspace, chartScope = "", chartEnd = null, chartRange = null, plot = null;
   let areaKey = market === "us" ? "cap" : "equal";
   let selectedRow = null;
   let chartBars = [];
@@ -440,6 +441,16 @@
     if (histCtrl) histCtrl.abort();
     histCtrl = new AbortController();
     const sym = String(raw.symbol);
+    const key = [market, sym, chartPeriod].join("/");
+    if (chartScope !== key) {
+      chartScope = key;
+      chartBars = [];
+      chartEnd = chartRange = null;
+      chartCount = 90;
+      priceScale = 1;
+      renderChart();
+    }
+    text($("#chart-title"), (raw.name || sym) + " · " + periodName(chartPeriod) + " K 线");
     text($("#chart-note"), "载入 " + periodName(chartPeriod) + " 数据…");
     historyPacket(sym, chartPeriod, histCtrl.signal)
       .then((d) => {
@@ -502,9 +513,19 @@
     replayStop();
     $("#chart-values").replaceChildren();
     $("#anomaly").replaceChildren();
-    if (!chartBars.length) { svg.replaceChildren(); return; }
+    const end = Math.min(chartEnd ?? chartBars.length, chartBars.length);
+    const start = Math.max(0, end - chartCount);
+    const visible = chartBars.slice(start, end);
+    plot = null;
+    if (!visible.length) {
+      svg.quoteCursorCleanup?.();
+      svg.replaceChildren();
+      workspace?.setPlot(chartScope, null, [], 0);
+      return;
+    }
     try {
-      window.drawDailyCandles(svg, chartBars.slice(-chartCount), selectBar, priceUnit, volUnit, priceScale, null);
+      plot = window.drawDailyCandles(svg, visible, selectBar, priceUnit, volUnit, priceScale, chartRange);
+      workspace.setPlot(chartScope, plot, chartBars, start);
     } catch (err) {
       text($("#chart-note"), "K 线渲染失败：" + err.message);
     }
@@ -512,7 +533,7 @@
       try {
         const series = window.IndicatorSeries.compute(chartBars, chartKind);
         const points = chartBars.map((b, i) => ({ date: b.date, values: series[i] }));
-        pane = window.IndicatorPane.draw(host, points.slice(-chartCount), chartKind, (date) => {
+        pane = window.IndicatorPane.draw(host, points.slice(start, end), chartKind, (date) => {
           const b = chartBars.find((x) => x.date === date);
           if (b) selectBar(b);
         });
@@ -520,7 +541,7 @@
         text($("#chart-note"), "指标计算失败：" + err.message);
       }
     }
-    replayIndex = chartBars.length - 1;
+    replayIndex = end - 1;
     selectBar(chartBars[replayIndex]);
     renderAnomaly();
   }
@@ -854,10 +875,34 @@
 
     mountAssistant();
 
-    ChartAxes.mount($("#chart-axis-wrap"), (axis, factor, reset) => {
-      if (axis === "time") chartCount = reset ? 90 : Math.max(8, Math.min(chartBars.length || 90, Math.round(chartCount * factor)));
-      else priceScale = reset ? 1 : Math.max(0.2, Math.min(8, priceScale * factor));
+    function zoomTime(factor, anchor) {
+      if (!plot) return;
+      const end = chartEnd ?? chartBars.length;
+      const next = CandleWorkspace.zoomWindow(chartBars.length, Math.min(end, chartCount), end, factor, anchor);
+      chartCount = next.count;
+      chartEnd = next.end === chartBars.length ? null : next.end;
       renderChart();
+    }
+    workspace = CandleWorkspace.mount($(".candle-workspace"), zoomTime, () => {
+      chartCount = 90; priceScale = 1; chartEnd = chartRange = null;
+      renderChart();
+    }, renderChart);
+    ChartAxes.mount($("#chart-axis-wrap"), (axis, factor, reset) => {
+      if (axis === "time" && !reset) { zoomTime(factor, 1); return; }
+      if (axis === "time") { chartCount = 90; chartEnd = null; }
+      else if (reset) { priceScale = 1; chartRange = null; }
+      else priceScale = Math.max(0.2, Math.min(8, priceScale * factor));
+      renderChart();
+    }, () => {
+      if (!plot) return null;
+      const origin = plot, key = chartScope, end = chartEnd ?? chartBars.length, initialRange = chartRange;
+      return (dx, dy) => {
+        if (key !== chartScope) return;
+        const next = Math.min(chartBars.length, Math.max(Math.min(chartCount, chartBars.length), end - Math.round(dx / origin.step)));
+        chartEnd = next === chartBars.length ? null : next;
+        chartRange = dy ? {center:origin.center + dy * origin.pricePerPixel, baseSpan:origin.baseSpan} : initialRange;
+        renderChart();
+      };
     });
     if (archiveSlot) {
       replayActive = true;

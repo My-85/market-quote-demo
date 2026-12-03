@@ -465,10 +465,7 @@
     const labels = {cn:"A股", us:"美股", futures:"国内期货", fx:"外汇", crypto:"加密资产", globalfutures:"国际期货",
       prev_close:"昨收", prev_settlement:"昨结算", reference:"供应商参考价"};
     for (const [market, c] of Object.entries(result.coverage || {})) {
-      if (c && typeof c.comparable === "number") {
-        host.append(element("p", (labels[market] || market) + " · 目录 " + (c.expected ?? "未知") +
-          "，可比较 " + c.comparable + "，入选 " + c.matched + "，过期或无时间 " + c.stale_or_undated));
-      }
+      if (c?.comparable === 0) host.append(element("p", (labels[market] || market) + "暂无可用于本次筛选的行情。"));
     }
     const list = element("ol");
     for (const row of result.rows || []) {
@@ -500,12 +497,6 @@
       }
     }
     if (list.children.length) host.append(list);
-    const warnings = [result.warning].flat(Infinity).filter(Boolean);
-    if (warnings.length && !result.answer.includes(warnings[0])) {
-      const note = element("details");
-      note.append(element("summary", "数据范围与说明"), element("p", warnings.join("\n")));
-      host.append(note);
-    }
   }
   window.MarketResearch = { ask, showNews, details };
 })();

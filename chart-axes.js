@@ -18,6 +18,10 @@ window.ChartAxes = (() => {
 
     for (const axis of ["price", "time"]) {
       const h = document.createElement("div");
+      h.className = "candle-axis axis-" + axis;
+      const badge = document.createElement("span");
+      badge.textContent = axis === "price" ? "↕ 价格" : "↔ 时间";
+      h.append(badge);
       h.tabIndex = 0;
       h.setAttribute("role", "button");
       h.setAttribute("aria-label", `${axis === "price" ? "价格" : "时间"}轴缩放：方向键、加减键；Home 重置`);
@@ -95,6 +99,7 @@ window.ChartAxes = (() => {
       }
       const pos = drag.axis === "price" ? e.clientY : e.clientX;
       const delta = pos - drag.pos;
+      if (drag.axis === "time" && Math.abs(delta) < 5) return;
       drag.pos = pos;
       if (e.cancelable) e.preventDefault();
       if (delta) emit(drag.axis, Math.exp(Math.max(-4, Math.min(4, delta / 120))));
