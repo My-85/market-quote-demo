@@ -484,13 +484,15 @@
     return /^(localhost|127(?:\.\d{1,3}){3}|\[?::1\]?)$/i.test(hostname);
   }
 
-  async function resolveIntent(input, symbol, signal) {
+  async function resolveIntent(input, symbol, signal, previousTurn) {
     const endpoint = isLocal() ? "/api/ai/intent" :
       document.querySelector('meta[name="market-intent-endpoint"]')?.content;
     if (!endpoint) return parse(input);
 
     const params={method:"POST",headers:{"Content-Type":"application/json"},
-      signal,body:JSON.stringify({question:indicatorQuestion(input),current:symbol || ""})};
+      signal,body:JSON.stringify({question:input,current:symbol || "",
+        page:[document.title,document.querySelector('#scope-title')?.textContent].filter(Boolean).join(' · ').slice(0,64),
+        previous:previousTurn})};
     let response=await fetch(endpoint,params);
     if(isLocal() && response.status===502 && !signal.aborted)response=await fetch(endpoint,params);
     if(!response.ok){
@@ -498,6 +500,7 @@
       throw Error(typeof error?.detail==="string"?error.detail:"易方达 AI 暂时无法处理这个问题，请稍后重试。");
     }
     const data=await response.json();
+    if(data.intent==="conversation" && typeof data.answer==="string" && data.answer.trim())return data;
     if(data.intent==="unsupported"){
       const candidate=parse(input);
       if(own(DEFAULT_PERIOD,candidate.intent))return candidate;
@@ -558,13 +561,14 @@
 
     const clear=doc.createElement("button");
     clear.type="button";clear.textContent="清空";
-    clear.onclick=()=>{cancel();clearAnswer();input.value="";input.focus();};
+    clear.onclick=()=>{cancel();lastTurn="";clearAnswer();input.value="";input.focus();};
     input.oninput=()=>{cancel();clearAnswer();};
     form.append(input, button, clear);
     section.append(help, form, answer);
     host.replaceChildren(section);
 
     let current = null;
+    let lastTurn = "";
     let previous = null;
     let closedBars;
     let revision = 0;
@@ -608,6 +612,10 @@
 
       try {
         const question = questionText(input.value);
+        function reply(value) {
+          display(value);
+          lastTurn = (question + "\n" + value).slice(0,560);
+        }
         const selected = snapshotQuote(getCurrent());
         selectionKey = quoteKey(selected);
         const selectedIsUpdated = selectionKey === quoteKey(current);
@@ -616,7 +624,7 @@
 
         display("正在查询…");
         form.setAttribute("aria-busy", "true");
-        if (global.MarketResearch) {
+        if (global.MarketResearch && !/你(?:能|可以|会)(?:做什么|干什么|帮我什么)|你(?:有|支持)(?:哪些|什么)功能|什么意思|是什[么麼]意思/.test(question)) {
           const url = new URL(global.location.href);
           const market = url.searchParams.get("market") ||
             (url.pathname.includes("futures") ? "futures" : "cn");
@@ -625,18 +633,19 @@
             market, selected?.name || "", activeController.signal, replay);
           if (!stillCurrent()) return;
           if (response?.handled) {
-            display(response.answer);
+            reply(response.answer);
             global.MarketResearch.details(answer, response);
             return;
           }
         }
-        const request = await resolveIntent(question, selected?.symbol || options.getSelection?.(), activeController.signal);
+        const request = await resolveIntent(question, selected?.symbol || options.getSelection?.(), activeController.signal, lastTurn);
         if (!stillCurrent()) return;
+        if (request.intent === "conversation") { reply(request.answer); return; }
         if (request.intent === "summary" && global.summarizeHeatmap) {
           const summary = global.summarizeHeatmap(question, request.target, Boolean(options.getSelection?.()));
           if (summary) {
             const result = await summary;
-            if (stillCurrent()) display(result);
+            if (stillCurrent()) reply(result);
             return;
           }
         }
@@ -696,7 +705,7 @@
           result = formatAnswer(q, request.intent);
         }
 
-        if (stillCurrent()) display(result);
+        if (stillCurrent()) reply(result);
       } catch (error) {
         if (token === revision && !activeController.signal.aborted &&
             (!selectionKey || quoteKey(getCurrent()) === selectionKey)) {
@@ -716,6 +725,7 @@
       update(q, prev, bars) {
         const next = snapshotQuote(q);
         if (current && quoteKey(next) !== quoteKey(current)) {
+          lastTurn = "";
           cancel();
           clearAnswer();
         }
@@ -725,6 +735,7 @@
         closedBars = copyBars(bars);
       },
       reset() {
+        lastTurn = "";
         cancel();
         current = null;
         previous = null;

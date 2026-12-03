@@ -17,6 +17,8 @@ daily_calls = deque()
 
 
 class MarketQuestion(BaseModel):
+    page: str = Field(default="", max_length=64)
+    previous: str = Field(default="", max_length=560)
     question: str = Field(min_length=1, max_length=160)
     current: str = Field(default="", max_length=48)
 
@@ -42,7 +44,7 @@ async def intent(body: MarketQuestion):
     recent_calls.append(now)
     daily_calls.append(now)
     try:
-        result = await parse_intent(body.question, body.current, MODEL, key)
+        result = await parse_intent(body.question, body.current, MODEL, key, body.page, body.previous)
     except IntentParseError as error:
         raise HTTPException(502, str(error)) from None
     return {**result, "model": MODEL}
