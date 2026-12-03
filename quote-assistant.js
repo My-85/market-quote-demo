@@ -494,6 +494,12 @@
         page:[document.title,document.querySelector('#scope-title')?.textContent].filter(Boolean).join(' · ').slice(0,64),
         previous:previousTurn})};
     let response=await fetch(endpoint,params);
+    if(response.status===422){
+      const info=await response.clone().json().catch(()=>null);
+      if(Array.isArray(info?.detail) && info.detail.some(e=>e.type==="extra_forbidden" && ["page","previous"].includes(e.loc?.at(-1)))){
+        response=await fetch(endpoint,{...params,body:JSON.stringify({question:input,current:symbol || ""})});
+      }
+    }
     if(isLocal() && response.status===502 && !signal.aborted)response=await fetch(endpoint,params);
     if(!response.ok){
       const error=await response.json().catch(()=>null);
@@ -624,7 +630,8 @@
 
         display("正在查询…");
         form.setAttribute("aria-busy", "true");
-        if (global.MarketResearch && !/你(?:能|可以|会)(?:做什么|干什么|帮我什么)|你(?:有|支持)(?:哪些|什么)功能|什么意思|是什[么麼]意思/.test(question)) {
+        const explanation = /你(?:能|可以|会)(?:做什么|干什么|帮我什么)|你(?:有|支持)(?:哪些|什么)功能|什么意思|是什[么麼]意思|^(?:请问|请解释一下)?什么是/.test(question);
+        if (global.MarketResearch && !explanation) {
           const url = new URL(global.location.href);
           const market = url.searchParams.get("market") ||
             (url.pathname.includes("futures") ? "futures" : "cn");
